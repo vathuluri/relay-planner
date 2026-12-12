@@ -1,4 +1,5 @@
 import {taskTimeLabel} from './activity-time.js';
+import {taskListRows} from './task-list.js';
 import {hourlyRows,hourLabel} from './hourly.js';
 import {dayKey,parseDay,addDays,weekStart,monthDays,sortTasks,reschedule} from './calendar.js';
 const $=id=>document.getElementById(id);
@@ -36,6 +37,21 @@ function load(){try{const saved=JSON.parse(localStorage.getItem(storageKey));if(
 let tasks=globalThis.relaySession?.tasks??load();
 let density='compact';try{if(localStorage.getItem('relay-calendar-density')==='expanded')density='expanded';}catch{}
 let cloudSaving=false;
+let taskFilter='inbox';
+function setSidebar(collapsed){document.body.classList.toggle('sidebar-collapsed',collapsed);$('sidebar-toggle').setAttribute('aria-expanded',String(!collapsed));$('sidebar-toggle').setAttribute('aria-label',collapsed?'Expand sidebar':'Collapse sidebar');$('sidebar-toggle').title=collapsed?'Expand sidebar':'Collapse sidebar';}
+try{setSidebar(localStorage.getItem('relay-sidebar-collapsed')==='true');}catch{setSidebar(false);}
+$('sidebar-toggle').onclick=()=>{const collapsed=!document.body.classList.contains('sidebar-collapsed');setSidebar(collapsed);try{localStorage.setItem('relay-sidebar-collapsed',String(collapsed));}catch{}};
+function renderTaskList(){
+  const titles={inbox:'Inbox',today:'Today',upcoming:'Upcoming',agents:'Agent queue',completed:'Completed'};
+  const query=$('todo-search').value.trim().toLowerCase();
+  const rows=taskListRows(tasks,taskFilter,dayKey(now)).filter(t=>!query||t.title.toLowerCase().includes(query));
+  $('task-list-heading').textContent=titles[taskFilter];$('task-list-count').textContent=`${rows.length} ${rows.length===1?'task':'tasks'}`;
+  $('task-list-description').textContent=taskFilter==='today'?'Today and anything still overdue.':taskFilter==='agents'?'Work you want to hand off to an agent.':taskFilter==='completed'?'Tasks you have marked complete.':'A place for whatever comes next.';
+  $('agent-queue-note').hidden=taskFilter!=='agents';
+  document.querySelectorAll('[data-task-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.taskFilter===taskFilter)));
+  $('todo-count').textContent=taskListRows(tasks,'inbox',dayKey(now)).length;
+  $('todo-list').innerHTML=rows.length?rows.map(t=>`<article class="todo-row ${t.status==='done'?'todo-done':''}"><button class="todo-complete" data-todo-complete="${esc(t.id)}" aria-label="${t.status==='done'?'Reopen':'Complete'} ${esc(t.title)}" aria-pressed="${t.status==='done'}">${t.status==='done'?'✓':''}</button><button class="todo-open" data-task="${esc(t.id)}"><strong>${esc(t.title)}</strong><span>${esc(projects[t.project])} · ${esc(owners[t.owner])}${t.date?` · <time datetime="${esc(t.date)}" class="${t.date<dayKey(now)&&t.status!=='done'?'overdue':''}">${esc(t.date)}</time>`:''} · ${esc(statuses[t.status])}</span></button><button class="icon-button" data-task="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">⋯</button></article>`).join(''):`<div class="empty"><strong>${query?'No matching tasks.':'A little room for what’s next.'}</strong>${query?'Try another search.':'Add a task above to get started.'}</div>`;
+}
 document.addEventListener('relay:schedule',e=>{if(!cloudSaving&&!$('task-dialog').open){tasks=e.detail;undoState=null;render();}});
 function persist(){try{localStorage.setItem(storageKey,JSON.stringify(tasks));return true;}catch{return false;}}
 function notify(message,allowUndo=true){$('toast-message').textContent=message;$('undo').hidden=!allowUndo;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500);}
@@ -71,15 +87,16 @@ function render(){
   $('planned-total').textContent=tasks.filter(t=>t.date).length;
   $('agent-total').textContent=tasks.filter(t=>t.owner!=='human').length;
   $('pending-total').textContent=pending.length;$('review-count').textContent=pending.length;$('done-total').textContent=tasks.filter(t=>t.status==='done').length;
-  $('calendar-page').hidden=page!=='calendar';$('review-page').hidden=page!=='review';
+  $('calendar-page').hidden=page!=='calendar';$('review-page').hidden=page!=='review';$('tasks-page').hidden=page!=='tasks';
   $('heading').textContent=page==='calendar'?'Keep good work moving.':'Ready for your review.';
   $('subtitle').textContent=page==='calendar'?'One calendar for your team, your agents, and what comes next.':'Review the outcome. Decide the next step.';
   $('page-label').textContent=page==='calendar'?'Calendar':'Needs review';
+  if(page==='tasks'){$('heading').textContent='Make room for what’s next.';$('subtitle').textContent='Capture a thought. Make a plan. Choose who takes it forward.';$('page-label').textContent='Tasks';}
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   const queued=tasks.filter(t=>!t.date);$('queue-total').textContent=queued.length;$('unscheduled-count').textContent=queued.length;
   $('queue-list').innerHTML=queued.length?queued.map(t=>`<button class="queue-task" draggable="true" data-task="${esc(t.id)}"><span class="project-label"><i class="dot ${t.project==='engineering'?'violet':t.project==='content'?'green':'blue'}"></i>${projects[t.project]}</span><strong>${esc(t.title)}</strong><span class="task-owner"><span class="owner-mark">${t.owner==='human'?'◉':'⌘'}</span>${owners[t.owner]}</span></button>`).join(''):'<p class="empty">Everything has a place.</p>';
   $('review-list').innerHTML=pending.length?pending.map(t=>`<article class="review-card"><div class="review-content"><span class="eyebrow">${projects[t.project]} · ${owners[t.owner]}</span><h3>${esc(t.title)}</h3><p>${esc(t.result||'Open the task to inspect its instructions and add the result to review.')}</p></div><div class="review-actions"><button class="button" data-task="${esc(t.id)}">Open task</button><button class="button" data-return="${esc(t.id)}">Request changes</button><button class="button primary" data-approve="${esc(t.id)}">Approve</button></div></article>`).join(''):'<div class="empty"><strong>You’re all caught up.</strong>No tasks are waiting for review.</div>';
-  renderCalendar();
+  renderTaskList();renderCalendar();
 }
 function syncQuickDates(){const date=$('task-date').value,choices={today:dayKey(now),tomorrow:dayKey(addDays(now,1)),later:''};document.querySelectorAll('[data-quick-date]').forEach(b=>b.setAttribute('aria-pressed',String(date===choices[b.dataset.quickDate])));const custom=date&&!Object.values(choices).includes(date);$('task-custom-date').textContent=custom?dateLabel(parseDay(date),{month:'short',day:'numeric'}):'Choose date';$('task-custom-date').setAttribute('aria-pressed',String(!!custom));}
 document.querySelectorAll('[data-quick-date]').forEach(b=>b.onclick=()=>{$('task-date').value={today:dayKey(now),tomorrow:dayKey(addDays(now,1)),later:''}[b.dataset.quickDate];syncQuickDates();});
@@ -96,6 +113,8 @@ function openTask(id=null,date=selected){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.taskFilter){taskFilter=b.dataset.taskFilter;render();return;}
+  if(b.dataset.todoComplete){const id=b.dataset.todoComplete;change('Task updated',list=>list.map(t=>t.id===id&&!t.activity?event({...t,status:t.status==='done'?'planned':'done'},t.status==='done'?'Reopened by owner':'Completed by owner'):t));return;}
   if(b.dataset.density){density=b.dataset.density;try{localStorage.setItem('relay-calendar-density',density);}catch{}render();return;}
   if(b.dataset.task){openTask(b.dataset.task);return;}
   if(b.hasAttribute('data-add')){openTask(null,b.dataset.add);if(b.dataset.hour!==undefined){$('task-time').value=String(b.dataset.hour).padStart(2,'0')+':00';$('task-options').open=true;}return;}
@@ -104,7 +123,11 @@ document.addEventListener('click',e=>{
   if(b.dataset.page){page=b.dataset.page;render();return;}
   if(b.dataset.approve||b.dataset.return){const id=b.dataset.approve||b.dataset.return;const approve=!!b.dataset.approve;change(approve?'Task approved and completed':'Changes requested',list=>list.map(t=>t.id===id?event({...t,status:approve?'done':'planned'},approve?(globalThis.relaySession?'Reviewed locally; no external publication':'Approved in demo'):'Changes requested'):t));}
 });
-$('new-task').onclick=()=>openTask();$('add-idea').onclick=()=>openTask(null,'');
+$('new-task').onclick=()=>openTask(null,page==='tasks'?'':selected);$('add-idea').onclick=()=>openTask(null,'');
+$('todo-search').oninput=renderTaskList;
+$('todo-more-options').onclick=()=>{openTask(null,$('quick-task-date').value);$('task-title').value=$('quick-task-title').value;$('task-owner').value=$('quick-task-owner').value;$('task-project').value=$('quick-task-project').value;$('task-options').open=true;};
+$('quick-task-form').onsubmit=async e=>{e.preventDefault();if(cloudSaving)return;const title=$('quick-task-title').value.trim();if(!title){$('quick-task-title').setCustomValidity('Enter a task title.');$('quick-task-title').reportValidity();return;}const task={id:crypto.randomUUID(),title,project:$('quick-task-project').value,owner:$('quick-task-owner').value,date:$('quick-task-date').value,time:'',status:'planned',notes:'',result:'',link:'',history:[]};await change('Task added',list=>[...list,event(task,'Created by owner')]);if(tasks.some(t=>t.id===task.id)){$('quick-task-title').value='';$('quick-task-date').value='';taskFilter=task.owner!=='human'?'agents':task.date?(task.date<=dayKey(now)?'today':'upcoming'):'inbox';render();$('quick-task-title').focus();}};
+$('quick-task-title').oninput=()=>$('quick-task-title').setCustomValidity('');
 for(const id of ['close-dialog','cancel-dialog'])$(id).onclick=()=>$('task-dialog').close();
 $('task-dialog').addEventListener('click',e=>{if(e.target===$('task-dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
 $('task-form').onsubmit=e=>{
