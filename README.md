@@ -6,6 +6,8 @@ Employees plan work, record what they actually did, and submit weekly timesheets
 
 ## Current implementation
 
+An initial iPhone/Android native shell is in [mobile/](mobile/README.md). It loads the existing encrypted account UI; native signing, device acceptance and store distribution are separate steps. It is not yet a device-verified mobile release.
+
 The Tasks view provides Inbox, Today (including overdue tasks), Upcoming, Agent queue and Completed lists. Quick capture supports a project, optional due date and owner; existing task details provide notes and links. Owners can complete or reopen their own tasks. Imported agent receipts remain separate. Agent queue is planning and handoff only: assigning a task does not dispatch an agent or give a reporting connection permission to read the schedule.
 
 Account tasks use the existing encrypted schedule save path and conflict handling, with no additional plaintext task cache. The synthetic demo continues to save locally. The sidebar toggle makes the workspace full width and remembers only this display preference.

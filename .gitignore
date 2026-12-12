@@ -17,3 +17,12 @@ relay-reporting.json
 
 relay-recovery*.json
 reporting.json
+.netlify/
+.expo/
+mobile/android/
+mobile/ios/
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.mobileprovision

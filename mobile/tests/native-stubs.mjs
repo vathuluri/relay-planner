@@ -1,0 +1,10 @@
+import React from 'react';
+export const controls={alerts:[],opens:[],reloads:0,backs:0,stateListener:null,backListener:null};
+export const View='View',Text='Text',Pressable='Pressable',ActivityIndicator='ActivityIndicator',SafeAreaProvider='SafeAreaProvider',SafeAreaView='SafeAreaView',StatusBar='StatusBar';
+export const StyleSheet={create:styles=>styles,absoluteFillObject:{position:'absolute',top:0,right:0,bottom:0,left:0}};
+export const Platform={OS:'android'};
+export const Alert={alert:(...args)=>controls.alerts.push(args)};
+export const Linking={openURL:async url=>{controls.opens.push(url);}};
+export const AppState={currentState:'active',addEventListener:(_type,listener)=>{controls.stateListener=listener;return {remove(){controls.stateListener=null;}};}};
+export const BackHandler={addEventListener:(_type,listener)=>{controls.backListener=listener;return {remove(){controls.backListener=null;}};}};
+export const WebView=React.forwardRef(function StubWebView(props,ref){React.useImperativeHandle(ref,()=>({reload(){controls.reloads++;},goBack(){controls.backs++;}}));return React.createElement('WebView',props);});
