@@ -112,3 +112,23 @@ body:has(#tasks-page:not([hidden])) .page-heading{padding-bottom:18px}
 .todo-row{display:flex;align-items:center;gap:13px;min-height:66px;border-bottom:1px solid var(--line);padding:10px 0}.todo-complete{border:1.5px solid #9ba9be;border-radius:50%;width:21px;height:21px;background:white;flex-shrink:0;padding:0;color:var(--blue)}.todo-complete:hover{border-color:var(--blue);background:#edf3ff}.todo-complete[aria-pressed="true"]{border-color:var(--blue);background:#edf3ff}.todo-open{flex:1;min-width:0;border:0;background:none;text-align:left;padding:4px 0}.todo-open strong{display:block;font-size:13px;font-weight:500;overflow-wrap:anywhere}.todo-open>span{display:block;color:var(--muted);font-size:10px;margin-top:5px}.todo-done .todo-open strong{text-decoration:line-through;color:var(--muted)}.overdue{color:#b33c32}
 @media(min-width:761px){body.sidebar-collapsed main{margin-left:0!important}.sidebar-collapsed #account-bar{padding-left:28px}}
 @media(max-width:760px){.sidebar nav{overflow-x:auto}.sidebar .nav-item{white-space:nowrap}.task-list-surface{padding:18px 15px}.task-list-toolbar{gap:12px}.task-search{width:100%}.task-list-filters{gap:5px}.task-list-filters .button{padding:7px 9px;font-size:11px}.quick-task-options label{flex-basis:40%}.quick-task-options input,.quick-task-options select{font-size:16px}.quick-task-options .button{min-height:36px}.quick-task-title input{font-size:16px}.todo-row{gap:10px}.todo-open strong{font-size:13px}.sidebar-collapsed main{margin:0}}
+
+/* Compact capture: keep secondary fields out of the everyday task list. */
+body:has(#tasks-page:not([hidden])) .sidebar-bottom .collaboration,body:has(#tasks-page:not([hidden])) .sidebar-bottom p{display:none}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+body:has(#tasks-page:not([hidden])) .page-heading{display:none}
+.task-list-toolbar{margin:14px 0 12px;gap:10px;align-items:center}
+.task-list-filters .button{padding:7px 11px}
+.task-search{font-size:0;min-width:180px}.task-search input{margin:0}
+.task-list-surface{padding:16px 20px;min-height:0;border-radius:8px}
+.task-list-heading{align-items:center}.task-list-heading h2{font-size:18px}.task-list-heading p{display:none}
+.quick-task-form{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;margin:8px 0 0;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.quick-task-title{flex:1;min-width:140px}.quick-task-title input{font-size:14px;padding:8px;margin:0;border-radius:5px}
+.quick-task-form>.button{padding:7px 12px}
+.quick-task-details summary{cursor:pointer;font-size:12px;color:var(--muted);padding:8px;list-style:none;border-radius:5px}
+.quick-task-details summary:hover{background:#edf3ff;color:var(--blue)}
+.quick-task-details[open]{flex-basis:100%}.quick-task-details[open] summary{width:max-content}
+.quick-task-options{padding:8px 0;border-top:0}
+.todo-row{min-height:46px;padding:5px 0;gap:10px}.todo-open{padding:2px 0}.todo-open>span{margin-top:3px}.todo-complete{width:18px;height:18px}
+.task-list-note{padding:6px 9px;margin:8px 0;font-size:10px}
+@media(max-width:760px){.task-list-surface{padding:12px}.task-list-toolbar{margin:8px 0;gap:8px}.task-search{width:100%}.quick-task-title input{font-size:16px}.todo-row{min-height:48px}.quick-task-options{gap:8px}}
