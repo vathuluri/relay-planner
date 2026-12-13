@@ -2,7 +2,7 @@
 
 ## Current account and mobile implementation
 
-The implemented account app is a static browser client plus authenticated Netlify Functions and encrypted Netlify Blobs records, described in `privacy-requirements.md`. The PostgreSQL/worker design below remains a future design, not the current storage path. `mobile/` adds an Expo / React Native shell that loads the existing account UI from its exact HTTPS origin. It does not add a native task API, decryption bridge, plaintext task store or agent dispatch. Existing account identity, vault unlocking, Web Crypto and conditional encrypted writes remain in the hosted client. Device acceptance and native signing remain pending; successful JavaScript bundle exports do not establish an installable or verified mobile release.
+The implemented web account app is a static client plus authenticated Netlify Functions and encrypted Netlify Blobs records, described in `privacy-requirements.md`. The PostgreSQL/worker design below remains future work. `mobile/` provides native React Native screens, an OpenSSL-based compatible vault adapter, native Identity login and explicit Keychain/Keystore-backed device remembering. The native bearer endpoint verifies Identity before delegating to the same schedule handler; conditional versions, account isolation and encrypted-only writes are preserved. It does not add WebView, remote web code, a plaintext task cache or agent dispatch. See mobile/README.md and DEVICE-ACCEPTANCE.md for hardware verification and release gates. No signed/device-verified release has been produced.
 
 ## Components
 

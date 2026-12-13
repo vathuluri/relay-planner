@@ -1,0 +1,33 @@
+// Public synthetic fixture. Never use these keys for an account.
+export default {
+  accountId: "relay-synthetic-native-selftest",
+  password: "035246aad66c624e77dc57046e5fde3d20911f6209e3dd3d0e7246a80f534463",
+  keys: {
+    format: "relay-e2ee-v1",
+    keyId: "UUJQC5Vu+I+QnaLkWfvBwwQnyQBBQDauxpLYhQx7tic=",
+    publicKey: {
+      key_ops: ["encrypt"],
+      ext: true,
+      alg: "RSA-OAEP-256",
+      kty: "RSA",
+      n: "uwekX-UnxFx_jzlGp2N_kx4pe4UDTHUwN4z4knPjhbie5RhcaQGHoV5jlsfPpsSZv4sQwKgZJVKhnUO66HeCoXysTjJHkwgG-fWvP5Rm-sXX0uohuWvjOvF7E0h5qjJdTOGD6WgOUtr8mZv2PdFBbrsQgwb8cGkM7OwWkdKIdjNglnBO3XE-okpvdUkNFlxEqhoKY9CaUBwQMT7U5yFlVJ9d23yI_BufSrJseetCPF3CxjfwIaZvP1RaS7fbz7ttCTW7_dj_2AGJnyU9jJYajpwF91KeKVc3Pbc34pOOEo8ybRMXLUH1n6XtMUKFP4mkFSUTIn1e5QAb5YQr-cILRPf-ZfjiBvKA9FYnJAA6kYzHU3RGvfyrOSYcXbW01Hd_gD5dRm2RxM7AgFarG7CYcySSUdwzLe37BXaeCy6NK6coi7cMZlY2DTzzxM-d2W1B988h4M4azF0JzxtfsXQiFeTcG5Uep6txEf6ugfmkQryCgp3xhjkC2oQQ3Rq3CYnJ",
+      e: "AQAB",
+    },
+    wrappedPrivate: {
+      iv: "UvELpdJrpJNNEvyI",
+      ciphertext:
+        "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",
+    },
+  },
+  envelope: {
+    format: "relay-e2ee-v1",
+    iv: "kD3niF38y/EyjdB4",
+    wrappedKey:
+      "h6Ks6cggCf1jewUdR1hSJEIK/UADZhbSZf2VcVFXAjw+X2XkMWX1GW0DsclNnPlzrKdpIR8EG8J9FCLTYU1QxAoTbs3cq7WhUVo/CWnmbO8imfOkxXMIqtdxfPxE0V2sJ4zpx67syLz7BWsiDXKNjSR4dbifS8xfY2EohLTM4ko9uipCQ/BtqDBddlJc7KvrFt9tcDOxzNPXHd5YXBSVLR/tczsnH8BH4fknwd4CixVLSgax8iG3jkhHQooVXBDofYbuZeZ+o162T4EIp5fJR7Ed7Iv6G9OHjQYOvzmZTYtR00zxglI4J/ZLSr9xxWtmiNTomSGcjvz0BlyMNeNWHdSC3d37PJzFXJ0AqubYN7uEJNiYZ2H1f2aI8zsqaEEohshzO7RLGUiFaVWNg58hk2ycs2Yz2BgGk8qYQfiAk57t8JQnB7KSmdKKYdk/ervtE+4FQ0fR7SIVXdwBGl5LUt1lVwiI9GJvniYqOVaVWe7pR2vrgdLpVKrIMZ5j2Khs",
+    ciphertext:
+      "WIxXcx3DMJ20YqGOS4cQ9VNOvqI1fehTZ2C14m1V3ts0KvaKAolG3nyxDAxOwkm2OPn6SZMwYhQ=",
+  },
+  value: {
+    check: "synthetic compatibility only",
+  },
+};

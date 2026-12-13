@@ -25,7 +25,8 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.VIBRATE"
+        "android.permission.VIBRATE",
+        "android.permission.READ_MEDIA_IMAGES"
       ]
     },
     "platforms": [
@@ -33,7 +34,14 @@
       "android"
     ],
     "plugins": [
-      "./with-relay-security.cjs"
+      "./with-relay-security.cjs",
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true,
+          "faceIDPermission": "Allow Relay to unlock your remembered vault using Face ID."
+        }
+      ]
     ],
     "icon": "./assets/icon.png"
   }
