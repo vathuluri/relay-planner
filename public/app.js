@@ -1,3 +1,4 @@
+import {planTodoistImport} from './todoist-import.js';
 import {taskTimeLabel} from './activity-time.js';
 import {taskListRows} from './task-list.js';
 import {hourlyRows,hourLabel} from './hourly.js';
@@ -134,7 +135,7 @@ $('task-form').onsubmit=e=>{
   e.preventDefault();const title=$('task-title').value.trim();if(!title){$('task-title').setCustomValidity('Enter a task title.');$('task-title').reportValidity();return;}
   if(tasks.find(t=>t.id===editing)?.activity){change('Activity title updated',list=>list.map(t=>t.id===editing?event({...t,title},'Display title updated; source receipt unchanged'):t));$('task-dialog').close();return;}
   const link=$('task-link').value.trim();if(link&&!/^https?:\/\//i.test(link)){$('task-link').setCustomValidity('Use an http or https link.');$('task-link').reportValidity();return;}
-  const old=tasks.find(t=>t.id===editing);const task={id:editing||crypto.randomUUID(),history:old?.history||[]};
+  const old=tasks.find(t=>t.id===editing);const task={...old,id:editing||crypto.randomUUID(),history:old?.history||[]};
   for(const field of ['title','project','owner','date','time','status','notes','result','link'])task[field]=$(`task-${field}`).value.trim();
   change(editing?'Task updated':'Task added',list=>editing?list.map(t=>t.id===editing?event(task,'Updated in demo'):t):[...list,event(task,'Created in demo')]);$('task-dialog').close();
 };
@@ -154,3 +155,18 @@ document.addEventListener('drop',e=>{const target=e.target.closest('[data-drop]'
 document.addEventListener('dragend',()=>{dragged=null;document.querySelectorAll('.drop-target').forEach(t=>t.classList.remove('drop-target'));});
 $('timezone').textContent=globalThis.relaySession?'Dates and times as entered · No automatic reminders':`${Intl.DateTimeFormat().resolvedOptions().timeZone} · Local time`;
 render();
+
+if(globalThis.relaySession&&document.querySelector('.account-controls')){
+ const button=document.createElement('button');button.className='button';button.textContent='Import Todoist';button.type='button';
+ const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.hidden=true;
+ document.querySelector('.account-controls').append(button,input);button.onclick=()=>input.click();
+ input.onchange=async()=>{const file=input.files[0];input.value='';if(!file||cloudSaving)return;
+ button.disabled=true;try{if(file.size>15000000)throw Error('Export is too large.');
+ const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));const preview=planTodoistImport(data,tasks);
+ if(!preview.added){notify('Todoist records already imported; nothing changed.');return;}
+ if(!confirm('Import '+preview.added+' Todoist records ('+preview.completed+' completed)? '+preview.duplicates+' existing records will be skipped. No agents will run.'))return;
+ let imported=[];await saveCloud('Todoist import saved encrypted',list=>{const plan=planTodoistImport(data,list);imported=plan.tasks.filter(t=>!list.some(old=>old.id===t.id)).map(t=>t.id);return plan.tasks;});
+ if(imported.length&&tasks.some(t=>t.id===imported[0])){await globalThis.relaySession.verifyImport(imported);notify('Verified '+imported.length+' Todoist records in encrypted cloud storage.');}
+ }catch{notify('Todoist import could not be verified. Refresh before retrying; existing source IDs prevent duplicates.',false);}finally{button.disabled=false;}
+ };
+}

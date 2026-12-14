@@ -1,8 +1,8 @@
 export const FORMAT='relay-e2ee-v1';
 const exact=(obj,keys)=>!!obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).every(k=>keys.includes(k));
 const b64=(s,min,max)=>typeof s==='string'&&s.length>=min&&s.length<=max&&s.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(s);
-export function validateEnvelope(e){
- if(!exact(e,['format','iv','wrappedKey','ciphertext'])||e.format!==FORMAT||!b64(e.iv,16,16)||!b64(e.wrappedKey,512,512)||!b64(e.ciphertext,24,2_000_000))throw Error('Invalid encrypted envelope.');
+export function validateEnvelope(e,maxCiphertext=2_000_000){
+ if(!exact(e,['format','iv','wrappedKey','ciphertext'])||e.format!==FORMAT||!b64(e.iv,16,16)||!b64(e.wrappedKey,512,512)||!b64(e.ciphertext,24,maxCiphertext))throw Error('Invalid encrypted envelope.');
  return {format:FORMAT,iv:e.iv,wrappedKey:e.wrappedKey,ciphertext:e.ciphertext};
 }
 export function validateKeys(k){

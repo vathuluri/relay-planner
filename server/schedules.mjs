@@ -58,7 +58,7 @@ export function createScheduleHandler({getUser,getStore}){return async req=>{
    return reply({confirmed:true,legacyActivityRemoved:true});
   }
   if((found?.etag??null)!==body.version)return reply({error:'Schedule changed on another device. Refresh first.'},409);
-  let keys,envelope;try{keys=validateKeys(body.keys);envelope=validateEnvelope(body.envelope);}catch{return reply({error:'Encrypted schedule required. Update this browser.'},400);}
+  let keys,envelope;try{keys=validateKeys(body.keys);envelope=validateEnvelope(body.envelope,4_500_000);}catch{return reply({error:'Encrypted schedule required. Update this browser.'},400);}
   if(found?.data?.format===FORMAT&&JSON.stringify(keys)!==JSON.stringify(found.data.keys))return reply({error:'Encryption key replacement is not supported.'},409);
   let migratedFeedVersion=found?.data?.migratedFeedVersion??null;
   if(found?.data?.format!==FORMAT){
