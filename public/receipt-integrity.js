@@ -1,3 +1,4 @@
+import {unpackHistoricalTasks} from './historical-import.js';
 import {taskFromRequest} from './task-request.js';
 import {open} from './crypto.js';
 
@@ -12,6 +13,7 @@ export async function decodeActivityFeed(data, saved, privateKey) {
     if (!task || task.id !== record.id || !task.activity || typeof task.activity !== 'object') {
       throw Error('Invalid encrypted receipt.');
     }
+    const imported=await unpackHistoricalTasks(task);if(imported)return imported;
     const request=taskFromRequest(task);if(request)return request;
     const review = saved.reviews?.[record.id];
     const original = {...task, activity: {...task.activity, receiptTitle: task.title}};
@@ -22,10 +24,10 @@ export async function decodeActivityFeed(data, saved, privateKey) {
       ...(typeof review.title === 'string' && review.title.trim() && review.title.length <= 120 ? {title: review.title} : {}),
     } : original;
   }));
-  const tasks = [...saved.tasks], receiptIssues = [], retainedReviews = {};
+  const tasks = [...saved.tasks], known=new Set(saved.tasks.map(t=>t.id)), receiptIssues = [], retainedReviews = {};
   results.forEach((result, index) => {
     if (result.status === 'fulfilled') {
-      if(!tasks.some(t=>t.id===result.value.id))tasks.push(result.value);
+      for(const t of Array.isArray(result.value)?result.value:[result.value])if(!known.has(t.id)){tasks.push(t);known.add(t.id);}
     } else {
       // Do not expose unauthenticated fields or raw crypto errors to the UI.
       receiptIssues.push({index, reason: 'verification-failed'});

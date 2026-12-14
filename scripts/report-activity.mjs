@@ -1,3 +1,4 @@
+import {packHistoricalTasks} from '../public/historical-import.js';
 import {seal,keyId,FORMAT} from '../public/crypto.js';
 import {validateActivity} from '../server/activity.mjs';
 import {readFile,writeFile,mkdir,readdir,rename,unlink} from 'node:fs/promises';import {homedir} from 'node:os';import {join,resolve,dirname} from 'node:path';import {randomUUID,createHash} from 'node:crypto';import {spawn} from 'node:child_process';import {parseArgs} from 'node:util';import {pathToFileURL} from 'node:url';
@@ -7,7 +8,8 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 export async function sendActivity(config,packet,fetcher=fetch){const url=new URL(config.endpoint);if(url.protocol!=='https:')throw Error('HTTPS endpoint required.');const r=await fetcher(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.token},body:JSON.stringify(packet),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Reporting failed: HTTP '+r.status);return await r.json();}
 export async function encryptActivity(config,event){
  if(config.format!==FORMAT||await keyId(config.publicKey)!==config.keyId||!config.accountId)throw Error('Encrypted reporting connection required.');
- const task=validateActivity(event,config.timeZone,new Date().toISOString());
+ if(typeof event.runId!=='string'||!event.runId.trim()||event.runId.length>160)throw Error('Invalid event ID.');
+ const task=event.kind==='task-import'?await packHistoricalTasks(event.tasks,'activity-'+hash(event.runId).slice(0,40),event.createdAt):validateActivity(event,config.timeZone,new Date().toISOString());
  return {id:task.id,keyId:config.keyId,envelope:await seal(task,config.publicKey,config.accountId,task.id)};
 }
 async function atomicJSON(file,value){await mkdir(dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify(value),{mode:0o600});await rename(temp,file);}
@@ -16,7 +18,7 @@ export async function reportEvent(event,{configFile=configPath,directory=dataDir
  let record;try{record=JSON.parse(await readFile(pending,'utf8'));}catch{try{record=JSON.parse(await readFile(sent,'utf8'));}catch{}}
  if(record&&record.digest!==digest)throw Error('This run ID already has a different receipt.');
  if(!record){record={digest,packet:await encryptActivity(config,event)};await atomicJSON(pending,record);}
- try{await sendActivity(config,record.packet,fetcher);await atomicJSON(sent,record);await unlink(pending).catch(()=>{});return {reported:true};}catch(error){return {reported:false,queued:true,error: /^Reporting failed: HTTP [0-9]{3}$/.test(error.message)?error.message:'Network or local receipt storage unavailable.'};}
+ try{const acknowledgement=await sendActivity(config,record.packet,fetcher);await atomicJSON(sent,record);await unlink(pending).catch(()=>{});return {reported:true,duplicate:acknowledgement.duplicate===true};}catch(error){return {reported:false,queued:true,error: /^Reporting failed: HTTP [0-9]{3}$/.test(error.message)?error.message:'Network or local receipt storage unavailable.'};}
 }
 export async function flushReports({configFile=configPath,directory=dataDir,fetcher=fetch}={}){
  const config=JSON.parse(await readFile(configFile,'utf8')),queue=join(directory,'outbox');await mkdir(queue,{recursive:true});let count=0;
