@@ -1,3 +1,4 @@
+import {taskFromRequest} from './task-request.js';
 import {open} from './crypto.js';
 
 // The saved schedule has already authenticated successfully. A bad append-only
@@ -11,6 +12,7 @@ export async function decodeActivityFeed(data, saved, privateKey) {
     if (!task || task.id !== record.id || !task.activity || typeof task.activity !== 'object') {
       throw Error('Invalid encrypted receipt.');
     }
+    const request=taskFromRequest(task);if(request)return request;
     const review = saved.reviews?.[record.id];
     const original = {...task, activity: {...task.activity, receiptTitle: task.title}};
     return review ? {
@@ -23,7 +25,7 @@ export async function decodeActivityFeed(data, saved, privateKey) {
   const tasks = [...saved.tasks], receiptIssues = [], retainedReviews = {};
   results.forEach((result, index) => {
     if (result.status === 'fulfilled') {
-      tasks.push(result.value);
+      if(!tasks.some(t=>t.id===result.value.id))tasks.push(result.value);
     } else {
       // Do not expose unauthenticated fields or raw crypto errors to the UI.
       receiptIssues.push({index, reason: 'verification-failed'});

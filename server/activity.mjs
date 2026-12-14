@@ -27,6 +27,12 @@ export function createConnectionHandler({getUser,getStore,now=()=>Date.now()}){r
 export function validateActivity(body,timeZone,receivedAt){
  if(!body||typeof body.runId!=='string'||!body.runId.trim()||body.runId.length>160)throw Error('runId required');
  if(typeof body.title!=='string'||!body.title.trim()||body.title.length>120)throw Error('title required');
+ if(body.kind==='task'){
+  if(typeof body.createdAt!=='string'||!Number.isFinite(Date.parse(body.createdAt))||!/(Z|[+-]\d\d:\d\d)$/.test(body.createdAt)||Date.parse(body.createdAt)>Date.parse(receivedAt)+300000)throw Error('Invalid creation time');
+  if(typeof body.summary!=='string'||body.summary.length>4000)throw Error('Invalid task notes');
+  const date=body.dueDate??'';if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date))throw Error('Invalid due date');
+  return {id:'activity-'+hash(body.runId).slice(0,40),title:body.title.trim(),project:['launch','engineering','content'].includes(body.project)?body.project:'content',owner:'human',date,time:'',status:'planned',notes:body.summary,result:'',link:'',history:[],activity:{kind:'task-request',createdAt:new Date(body.createdAt).toISOString()}};
+ }
  if(!['done','attention','review'].includes(body.status)||!['agent','automation'].includes(body.kind))throw Error('invalid result');
  const stamp=v=>{if(typeof v!=='string'||!/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(v)||!Number.isFinite(Date.parse(v)))throw Error('ISO timestamp with timezone required');return new Date(v).toISOString();};
  const completedAt=stamp(body.completedAt),startedAt=body.startedAt?stamp(body.startedAt):null;
