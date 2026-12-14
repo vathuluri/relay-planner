@@ -82,5 +82,5 @@ export async function prepareVault(data,{forceUnlock=false}={}){
   };
  });
 }
-export async function encryptSchedule(tasks,{keys,accountId,feedIds=[],retainedReviews={}}){const reviews={...retainedReviews};for(const t of tasks.filter(t=>feedIds.includes(t.id)))reviews[t.id]={status:t.status,history:t.history??[],title:t.title};return seal({tasks:tasks.filter(t=>!feedIds.includes(t.id)),reviews},keys.publicKey,accountId,'schedule');}
+export async function encryptSchedule(tasks,{keys,accountId,feedIds=[],retainedReviews={}}){const feed=new Set(feedIds),reviews={...retainedReviews};for(const t of tasks.filter(t=>feed.has(t.id)))reviews[t.id]={status:t.status,history:t.history??[],title:t.title};const manual=tasks.filter(t=>!feed.has(t.id)&&!(t.importReceipt&&feed.has(t.importReceipt.id)&&!t.importReceipt.ownerEdited&&!(t.history?.length)));return seal({tasks:manual,reviews},keys.publicKey,accountId,'schedule');}
 export async function saveEncrypted(tasks,{keys,accountId,version,feedIds=[],retainedReviews={}}){const envelope=await encryptSchedule(tasks,{keys,accountId,feedIds,retainedReviews});return request({accountId,version,keys,envelope});}

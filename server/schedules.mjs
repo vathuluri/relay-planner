@@ -35,7 +35,7 @@ export function createScheduleHandler({getUser,getStore}){return async req=>{
   }
   if(req.headers.get('origin')!==new URL(req.url).origin)return reply({error:'Request origin refused.'},403);
   if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'JSON required.'},415);
-  const raw=await req.text();if(Buffer.byteLength(raw)>2_100_000)return reply({error:'Schedule too large.'},413);
+  const raw=await req.text();if(Buffer.byteLength(raw)>4_600_000)return reply({error:'Schedule too large.'},413);
   let body;try{body=JSON.parse(raw);}catch{return reply({error:'Invalid request.'},400);}
   if(body.accountId!==user.id)return reply({error:'Account changed. Sign in again.'},409);
   const found=await store.getWithMetadata(key,{type:'json',consistency:'strong'});
