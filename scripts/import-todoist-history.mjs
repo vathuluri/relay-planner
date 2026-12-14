@@ -8,12 +8,12 @@ export async function importTodoistHistory(exportFile,directory,{send=false}={})
  // Verify every compressed batch round-trips exactly before any public side effect.
  let compressedBytes=0;for(const tasks of batches){const p=await packHistoricalTasks(tasks,'activity-'+'0'.repeat(40),new Date().toISOString());compressedBytes+=p.archive.data.length;const restored=(await unpackHistoricalTasks(p)).map(({importReceipt,...t})=>t);if(JSON.stringify(restored)!==JSON.stringify(tasks))throw Error('Local history verification failed.');}
  const result={records:plan.added,completed:plan.completed,pending:plan.added-plan.completed,batches:batches.length,compressedBase64Bytes:compressedBytes,delivered:0,duplicateBatches:0};if(!send)return result;
- const configFile=join(directory,'reporting.json'),config=JSON.parse(await readFile(configFile,'utf8'));const sourceHash=hash(raw),identity=hash(config.accountId+'|'+config.keyId).slice(0,16),run='todoist-history:v1:'+sourceHash+':'+identity;
+ const configFile=join(directory,'reporting.json'),config=JSON.parse(await readFile(configFile,'utf8'));const sourceHash=hash(raw),identity=hash(config.accountId+'|'+config.keyId).slice(0,16),run='todoist-history:v2:'+sourceHash+':'+identity;
  const folder=join(directory,'imports');await mkdir(folder,{recursive:true});const manifestFile=join(folder,hash(run)+'.json');let manifest;try{manifest=JSON.parse(await readFile(manifestFile,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
  if(!manifest){manifest={version:1,sourceHash,createdAt:new Date().toISOString(),batchDigests:batches.map(x=>hash(JSON.stringify(x))),accepted:[]};await atomic(manifestFile,manifest);}
  if(manifest.sourceHash!==sourceHash||JSON.stringify(manifest.batchDigests)!==JSON.stringify(batches.map(x=>hash(JSON.stringify(x)))))throw Error('Import plan changed; reconcile before retry.');
  for(let i=0;i<batches.length;i++){
-  const event={runId:run+':'+i,kind:'task-import',createdAt:manifest.createdAt,tasks:batches[i]};
+  const event={runId:run+':'+i,kind:'task-import',importRevision:2,createdAt:manifest.createdAt,tasks:batches[i]};
   // Reuse the identical encrypted packet on retries; server deduplicates its stable ID.
   const status=await reportEvent(event,{configFile,directory});if(!status.reported){await atomic(manifestFile,manifest);return {...result,delivered:manifest.accepted.length,queued:true};}
   if(status.duplicate)result.duplicateBatches++;

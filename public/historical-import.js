@@ -14,15 +14,16 @@ export function validateHistoricalTasks(tasks){
  return tasks;
 }
 async function readBounded(stream,max){const reader=stream.getReader();let size=0;const parts=[];try{for(;;){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw Error('History expansion limit exceeded.');}parts.push(value);}}finally{reader.releaseLock();}const out=new Uint8Array(size);let offset=0;for(const p of parts){out.set(p,offset);offset+=p.length;}return out;}
-export async function packHistoricalTasks(tasks,id,createdAt){
- validateHistoricalTasks(tasks);if(!Number.isFinite(Date.parse(createdAt)))throw Error('Invalid import timestamp.');
+export async function packHistoricalTasks(tasks,id,createdAt,revision=1){
+ validateHistoricalTasks(tasks);if(!Number.isInteger(revision)||revision<1||revision>100)throw Error('Invalid import revision.');if(!Number.isFinite(Date.parse(createdAt)))throw Error('Invalid import timestamp.');
  const bytes=new TextEncoder().encode(JSON.stringify(tasks));const compressed=await readBounded(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')),60000);
- return {id,title:'Imported Todoist history',activity:{kind:'historical-import',createdAt},archive:{encoding:'gzip-base64-v1',count:tasks.length,data:b64(compressed)}};
+ return {id,title:'Imported Todoist history',activity:{kind:'historical-import',createdAt},archive:{encoding:'gzip-base64-v1',revision,count:tasks.length,data:b64(compressed)}};
 }
 export async function unpackHistoricalTasks(receipt){
  if(receipt.activity?.kind!=='historical-import')return null;
  const a=receipt.archive;if(a?.encoding!=='gzip-base64-v1'||!Number.isInteger(a.count)||a.count<1||a.count>100||typeof a.data!=='string'||a.data.length>80000)throw Error('Invalid history archive.');
  const raw=await readBounded(new Blob([unb64(a.data)]).stream().pipeThrough(new DecompressionStream('gzip')),MAX);
+ const revision=a.revision??1;if(!Number.isInteger(revision)||revision<1||revision>100)throw Error('Invalid import revision.');
  const tasks=validateHistoricalTasks(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)));if(tasks.length!==a.count)throw Error('Invalid history count.');
- return tasks.map(t=>({...t,importReceipt:{id:receipt.id,importedAt:receipt.activity.createdAt}}));
+ return tasks.map(t=>({...t,importReceipt:{id:receipt.id,importedAt:receipt.activity.createdAt,revision}}));
 }

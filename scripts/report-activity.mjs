@@ -9,7 +9,7 @@ export async function sendActivity(config,packet,fetcher=fetch){const url=new UR
 export async function encryptActivity(config,event){
  if(config.format!==FORMAT||await keyId(config.publicKey)!==config.keyId||!config.accountId)throw Error('Encrypted reporting connection required.');
  if(typeof event.runId!=='string'||!event.runId.trim()||event.runId.length>160)throw Error('Invalid event ID.');
- const task=event.kind==='task-import'?await packHistoricalTasks(event.tasks,'activity-'+hash(event.runId).slice(0,40),event.createdAt):validateActivity(event,config.timeZone,new Date().toISOString());
+ const task=event.kind==='task-import'?await packHistoricalTasks(event.tasks,'activity-'+hash(event.runId).slice(0,40),event.createdAt,event.importRevision??1):validateActivity(event,config.timeZone,new Date().toISOString());
  return {id:task.id,keyId:config.keyId,envelope:await seal(task,config.publicKey,config.accountId,task.id)};
 }
 async function atomicJSON(file,value){await mkdir(dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify(value),{mode:0o600});await rename(temp,file);}
