@@ -1,0 +1,2 @@
+# Model pieces are checked against SHA-256 fingerprints, so Git must never change their bytes.
+model/** -text

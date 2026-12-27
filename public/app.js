@@ -3,7 +3,8 @@ import {taskTimeLabel} from './activity-time.js';
 import {taskListRows} from './task-list.js';
 import {hourlyRows,hourLabel} from './hourly.js';
 import {dayKey,parseDay,addDays,weekStart,monthDays,sortTasks,reschedule} from './calendar.js';
-import {readTasks} from './screenshot-tasks.js';
+import {readTasks,readModelAnswer} from './screenshot-tasks.js';
+import {writeTaskAnswer} from './task-writer.js';
 import {readScreenshotText} from './screenshot-reader.js';
 import {MAX_SCREENSHOTS_PER_TASK,screenshotRefs,unreferencedScreenshots,prepareScreenshot,createLocalScreenshotStore,removeOrphanedScreenshots} from './screenshots.js';
 const $=id=>document.getElementById(id);
@@ -233,9 +234,23 @@ async function readImport(file){
   try{
     const read=await readScreenshotText(file,{onProgress:p=>{if(token===importToken)$('screenshot-import-progress').value=p;}});
     if(token!==importToken)return;
-    const found=readTasks(read.paragraphs.length?read:read.text,now);importDrafts=found.drafts;
+    const rules=readTasks(read.paragraphs.length?read:read.text,now);
+    let found=rules;
+    // Relay's on-device task writer rewrites the text as tasks; the rule-based reading is the fallback.
+    if(rules.mode!=='empty'&&read.text.trim()){
+      importStatus('Writing tasks on this device…');$('screenshot-import-progress').removeAttribute('value');
+      try{
+        const answer=await writeTaskAnswer(read.text,{onProgress:({loaded,total})=>{if(token!==importToken||!total)return;$('screenshot-import-progress').value=loaded/total;importStatus(`Getting the task writer ready (one-time download, ${Math.round(total/1e6)} MB)…`);},onWriting:()=>{if(token!==importToken)return;$('screenshot-import-progress').removeAttribute('value');importStatus('Writing tasks on this device…');}});
+        if(token!==importToken)return;
+        const checked=readModelAnswer(answer,read.text,now,rules);
+        // A checked "nothing to do" is trusted: on app chrome (Wi-Fi, Battery 82%) the rules would list labels as tasks.
+        if(checked)found=checked.mode==='empty'?{mode:'none',drafts:[]}:checked;
+      }catch{}
+      if(token!==importToken)return;
+    }
+    importDrafts=found.drafts;
     const n=importDrafts.length,tasksWord=n===1?'task':'tasks';
-    importStatus({list:`Found ${n} ${tasksWord} in a list.`,prose:`Found ${n} ${tasksWord} in the text. Other sentences were left out.`,save:'This looks like a post or article, not a to-do list. You can save it as one task, with its text in the notes.',empty:'No readable text found. Try a sharper screenshot, or one with typed text.'}[found.mode]);
+    importStatus({list:`Found ${n} ${tasksWord} in a list.`,prose:`Found ${n} ${tasksWord} in the text. Other sentences were left out.`,save:'This looks like a post or article, not a to-do list. You can save it as one task, with its text in the notes.',empty:'No readable text found. Try a sharper screenshot, or one with typed text.',none:'No tasks found in this screenshot. You can still add one yourself.'}[found.mode]);
   }catch(err){if(token!==importToken)return;importFile=null;importStatus(err?.message||'That screenshot could not be read.');}
   finally{if(token===importToken){importReading=false;$('screenshot-import-progress').hidden=true;renderImportDrafts();}}
 }

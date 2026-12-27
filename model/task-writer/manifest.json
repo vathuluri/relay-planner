@@ -1,0 +1,137 @@
+{
+ "version": "1",
+ "dtype": "q4",
+ "files": {
+  "config.json": {
+   "size": 995,
+   "sha256": "ff723d079be3d1b799cdac7c3ccc51f68ef7f3c4cd455a48574178bd309f2557",
+   "parts": [
+    {
+     "path": "task-writer/config.json.part-000",
+     "size": 995,
+     "sha256": "ff723d079be3d1b799cdac7c3ccc51f68ef7f3c4cd455a48574178bd309f2557"
+    }
+   ]
+  },
+  "generation_config.json": {
+   "size": 139,
+   "sha256": "d8da525d2f884d0cf284ccc6a6706fae49577aa544abe1928fbbcc6fbd4bc677",
+   "parts": [
+    {
+     "path": "task-writer/generation_config.json.part-000",
+     "size": 139,
+     "sha256": "d8da525d2f884d0cf284ccc6a6706fae49577aa544abe1928fbbcc6fbd4bc677"
+    }
+   ]
+  },
+  "tokenizer.json": {
+   "size": 3522871,
+   "sha256": "bf346d64f6f0fbcefb4c1b6928a98241467dff36c6fbae5fe1785c4ff90667f4",
+   "parts": [
+    {
+     "path": "task-writer/tokenizer.json.part-000",
+     "size": 3522871,
+     "sha256": "bf346d64f6f0fbcefb4c1b6928a98241467dff36c6fbae5fe1785c4ff90667f4"
+    }
+   ]
+  },
+  "tokenizer_config.json": {
+   "size": 847,
+   "sha256": "dca1621bc7b333a4ebeef319fb197537732d984d08aed9bd570bf57512c9fdea",
+   "parts": [
+    {
+     "path": "task-writer/tokenizer_config.json.part-000",
+     "size": 847,
+     "sha256": "dca1621bc7b333a4ebeef319fb197537732d984d08aed9bd570bf57512c9fdea"
+    }
+   ]
+  },
+  "onnx/model_q4.onnx": {
+   "size": 103142680,
+   "sha256": "b27a2d581b2f48c1d93fcdaf04e0fef75c11c69e89241f40b81507476928c318",
+   "parts": [
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-000",
+     "size": 8388608,
+     "sha256": "7332e0aac6a6443272a9400d427656c1e595d4a00c55b59cd6b77e191626b48a"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-001",
+     "size": 8388608,
+     "sha256": "ec508430b1a14c51cef2f198bda98f12286112efc41398d69bde744cf60bdc7a"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-002",
+     "size": 8388608,
+     "sha256": "4079f9341be075d459fbdb3da01b3e65d4cb2890be0b370fa0bce894451341a7"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-003",
+     "size": 8388608,
+     "sha256": "e3657cc7586c980a904f3a4ebac41ec70e2a05ac8710abdf187c1a9dffd1c3fc"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-004",
+     "size": 8388608,
+     "sha256": "499e80dbe9acf2653550858c41dd7e51989b64d0e5802e62d4168127badc3076"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-005",
+     "size": 8388608,
+     "sha256": "5e12ce9ddb4670333cc5a12038bab2d5688e6c8d7b2551eb00ddd1105eb85230"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-006",
+     "size": 8388608,
+     "sha256": "942661534d1cf97cf0cc4cf15e5d267eded433eb37f09f3fc49151fbba4025d4"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-007",
+     "size": 8388608,
+     "sha256": "216fa4c051efb581a2d1c73460c4ce2c3231e57164ee9e4ca6242301be189521"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-008",
+     "size": 8388608,
+     "sha256": "f7429c47b42d8679dcc792e9a677e6ad76897e43233f7a1f8932983392b66572"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-009",
+     "size": 8388608,
+     "sha256": "3d79bc032887823e5d2d2e7b082d9982369f27e817fb2817acff00ae4e3c2f21"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-010",
+     "size": 8388608,
+     "sha256": "bee7d04faefd2632e956abaec23c6924fe57a422f87ce2d6fc6c98d09759d6e0"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-011",
+     "size": 8388608,
+     "sha256": "fe62ec0985afaea0b37b80ea837cadc0f89acd9cffcdddaecd49873462e560d7"
+    },
+    {
+     "path": "task-writer/onnx/model_q4.onnx.part-012",
+     "size": 2479384,
+     "sha256": "4416c1430a7edeb9bfcfca00bea405ffa214fe8135eae9b2fb85f3bbd90fd71c"
+    }
+   ]
+  },
+  "ort-wasm-simd-threaded.wasm": {
+   "size": 14264838,
+   "sha256": "06ba057753da3847e4c24f02d91ab133455b0817c69a44993a9a53a2146df9e3",
+   "parts": [
+    {
+     "path": "task-writer/runtime/ort-wasm-simd-threaded.wasm.part-000",
+     "size": 8388608,
+     "sha256": "ae77cc7a935045456b668ac3347c71126204983c0e755881d30890dd45ddb898"
+    },
+    {
+     "path": "task-writer/runtime/ort-wasm-simd-threaded.wasm.part-001",
+     "size": 5876230,
+     "sha256": "524a6987f782275032568a2da916b3e4b0f936dbff60b03f1afd74e856fc9fb5"
+    }
+   ]
+  }
+ }
+}

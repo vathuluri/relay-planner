@@ -213,3 +213,45 @@ export function readTasks(input,today=new Date()){
 
 /** Draft tasks from recognized text (see readTasks). */
 export function draftTasksFromText(text,today=new Date()){return typeof text==='string'?readTasks(text,today).drafts:[];}
+
+// ---- Answers from Relay's on-device task writer (model/writer.js) ----
+// The model's answer is untrusted text derived from an untrusted image. It must follow the exact
+// format, stay within the limits, and use words that appear in the screenshot: a task the model made
+// up, or a date that isn't in the text, is dropped. Dates are worked out here, never by the model.
+const STOP=new Set('the a an and or of to in on for with by from at as is are be it this that my our your his her their its up out off me us you we i'.split(' '));
+const plain=s=>String(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}' ]+/gu,' ');
+const content=s=>plain(s).split(/\s+/).filter(w=>w.length>=2&&!STOP.has(w));
+const fuzzyHas=(words,w)=>words.has(w)||words.has(w.replace(/s$/,''))||words.has(w+'s')||[...words].some(x=>x.length>=5&&w.length>=5&&(x.startsWith(w.slice(0,5))&&Math.abs(x.length-w.length)<=2));
+
+/** Checks a task writer answer against the source text; returns {mode, drafts} or null when it can't be used. */
+export function readModelAnswer(answer,source,today=new Date(),rules=null){
+ if(typeof answer!=='string'||typeof source!=='string'||answer.length>4000)return null;
+ const base=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+ const lines=answer.replace(/\r/g,'').split('\n').map(l=>l.trim()).filter(Boolean);
+ const kind=lines.shift()?.match(/^KIND:\s*(list|requests|save|none)$/)?.[1];
+ if(!kind)return null;
+ const words=new Set(content(source)),flat=' '+plain(source).replace(/\s+/g,' ')+' ';
+ const grounded=title=>{const w=content(title.replace(/^Read\b.*?:\s*/,''));return w.length>0&&w.filter(x=>fuzzyHas(words,x)).length/w.length>=0.75;};
+ if(kind==='none')return {mode:'empty',drafts:[]};
+ if(kind==='save'){
+  if(lines.length!==1||!lines[0].startsWith('TITLE:'))return null;
+  const title=fitTitle(clean(lines[0].slice(6)));
+  if(!/^Read\b/.test(title)||!grounded(title))return null;
+  const notes=rules?.mode==='save'?rules.drafts[0]?.notes??'':source.slice(0,4000);
+  return {mode:'save',drafts:[{title,date:'',selected:true,notes:String(notes).slice(0,4000)}]};
+ }
+ const drafts=[],seen=new Set();
+ for(const line of lines){
+  const m=line.match(/^TASK:\s*(.+?)\s*\|\s*(.+)$/);
+  if(!m)return null;
+  const title=fitTitle(clean(m[1]).replace(/[.!?]+$/,''));
+  if(letters(title)<3||!grounded(title))continue;
+  const phrase=m[2].trim();
+  // A due phrase counts only if it's in the screenshot; its date comes from Relay's own date reading.
+  const date=phrase!=='-'&&phrase.length<=40&&flat.includes(' '+plain(phrase).replace(/\s+/g,' ').trim()+' ')?extractDue(phrase,base).due:'';
+  const id=title.toLowerCase();if(seen.has(id))continue;seen.add(id);
+  drafts.push({title,date,selected:true,notes:''});
+  if(drafts.length>=MAX_DRAFTS)break;
+ }
+ return drafts.length?{mode:kind==='list'?'list':'prose',drafts}:null;
+}

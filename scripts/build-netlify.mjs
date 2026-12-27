@@ -14,7 +14,7 @@ html=html.replaceAll('Studio workspace','Your workspace').replaceAll('Product la
 
 // Netlify combines every rule that matches a path, so the page policy is set on the pages only:
 // a policy on /* would also apply to the recognition worker and block its WebAssembly.
-await writeFile('dist/_headers',`/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n/\n  Content-Security-Policy: ${PAGE_CSP}\n  Cache-Control: no-store\n/index.html\n  Content-Security-Policy: ${PAGE_CSP}\n  Cache-Control: no-store\n/account.js\n  Cache-Control: no-store\n/ocr/worker.min.js\n  Content-Security-Policy: ${OCR_WORKER_CSP}\n/ocr/*\n  Cache-Control: public, max-age=86400\n`);
+await writeFile('dist/_headers',`/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n/\n  Content-Security-Policy: ${PAGE_CSP}\n  Cache-Control: no-store\n/index.html\n  Content-Security-Policy: ${PAGE_CSP}\n  Cache-Control: no-store\n/account.js\n  Cache-Control: no-store\n/ocr/worker.min.js\n  Content-Security-Policy: ${OCR_WORKER_CSP}\n/ocr/*\n  Cache-Control: public, max-age=86400\n/model/writer.js\n  Content-Security-Policy: ${OCR_WORKER_CSP}\n  Cache-Control: no-cache\n/model/*\n  Cache-Control: no-cache\n`);
 await build({entryPoints:['public/account.js'],bundle:true,format:'esm',outfile:'dist/account.js',minify:true});
 const bundle=await readFile('dist/account.js');
 const fingerprint=createHash('sha256').update(bundle).digest('hex').slice(0,16);

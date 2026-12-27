@@ -26,3 +26,7 @@ mobile/ios/
 *.ipa
 *.keystore
 *.mobileprovision
+
+# Model training outputs (synthetic data, checkpoints, exports)
+training/data/
+training/out/
