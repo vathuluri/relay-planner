@@ -54,13 +54,17 @@ const BULLET=/^\s*(?:[•·▪◦‣○●■□▫\-–—*+>»]|\d{1,3}[.)]|[a
 const OPEN_BOX=/^\s*(?:\[\s?\]|☐|□|◯|○)\s*/;
 const DONE_BOX=/^\s*(?:\[[xX✓✔]\]|☑|☒|✅|✓|✔)\s*/;
 // Lines that are only interface chrome, timestamps or numbers carry no task.
-const CHROME='(?:reply(?: all)?|forward|share|edit|delete|more|cancel|save|done|ok|send|search|menu|home|back|inbox|today|yesterday|like|comment|repost|follow)';
+const CHROME='(?:reply(?: all)?|forward|share|edit|delete|more|cancel|save|done|ok|send|search|menu|home|back|inbox|today|yesterday|like|comment|repost|follow|post|posts|quote|bookmark)';
 const NOISE=new RegExp('^(?:\\d{1,2}:\\d{2}(?:\\s?[ap]m)?|[\\d\\s.,:%$€£/-]+|'+CHROME+'(?:\\W+'+CHROME+')*\\W*)$','i');
 
 const clean=s=>s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,' ').replace(/[|_~`^]{2,}/g,' ').replace(/\s+/g,' ').trim();
 
 // Interface text from feeds, mail and chat apps: reactions, follow buttons, connection degrees, timestamps.
-const CHROME_LINE=/\b(?:likes|liked|loves|celebrates|commented on|reposted|shared) this\b|^\+?\s*follow$|^(?:promoted|sponsored|suggested|see more|see translation|visit my website|view profile|message|connect|send|like|comment|repost|share)$|…\s*more$|\bfollowers?\b|^\d+(?:st|nd|rd|th)\+?$|[·•]\s*(?:1st|2nd|3rd\+?)\b|^(?:\d+[smhdwy]|now|edited)(?:\s*[·•]\s*\S*)?$/i;
+const CHROME_LINE=/\b(?:likes|liked|loves|celebrates|commented on|reposted|shared) this\b|^\+?\s*follow$|^(?:promoted|sponsored|suggested|see more|see translation|visit my website|view profile|message|connect|send|like|comment|repost|share)$|…\s*more$|\bfollowers?\b|^\d+(?:st|nd|rd|th)\+?$|[·•]\s*(?:1st|2nd|3rd\+?)\b|^(?:\d+[smhdwy]|now|edited)(?:\s*[·•]\s*\S*)?$|^(?:post your reply|show more|show this thread|translate post|show translation|read \d+ replies)$|\b[\d,.]+[kKmM]?\s+views$/i;
+const HANDLE=/^@\w{1,30}$/;
+// Link lines, often cut short by the app ("x.com/name/sta…"), aren't tasks.
+const URL_LINE=/^(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?\s*(?:…|\.\.\.)?$/i;
+const DATE_PREFIX=/^(?:\p{L}{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2})\s*[:\-–—]\s*/u;
 const AUTHOR=/^(.{2,60}?)\s+(?:\S{1,3}\s+)?[·•\-]\s*(?:1st|2nd|3rd\+?)\b/;
 const LEAD_IN=/^(?:please\s+|pls\s+|todo:?\s*|to-do:?\s*|reminder:?\s*|action(?: item)?:?\s*|next(?: step)?:?\s*|(?:i|we|you)\s+(?:really\s+)?(?:need|have|got)\s+to\s+|need\s+to\s+|(?:don'?t|do not)\s+forget\s+to\s+|remember\s+to\s+|let'?s\s+|(?:can|could|would|will)\s+you(?:\s+please)?\s+)/i;
 const VERBS=new Set('add ask approve assign book bring buy call cancel change check clean close collect complete confirm contact create decide delete deliver deploy design discuss do download draft drop email file fill finalize find finish fix follow get give go handle hire invite join look make mail meet merge message move notify open order organize pack pay pick plan post prepare present print publish read reach record refactor register release remind remove renew rent reply request research reschedule reserve respond return review revise run schedule send set setup share ship sign sort start submit sync talk test text tell try update upgrade upload verify visit watch write'.split(' '));
@@ -81,10 +85,19 @@ export function paragraphsFromTsv(tsv){
   const text=c.slice(11).join('\t').trim(),conf=Number(c[10]);if(!text||!(conf>=0))continue;
   const pk=c[2]+'.'+c[3],lk=c[4],left=+c[6],right=+c[6]+ +c[8];
   if(!paragraphs.has(pk))paragraphs.set(pk,new Map());
-  const lines=paragraphs.get(pk);if(!lines.has(lk))lines.set(lk,{words:[],left,right,conf:0,height:0});
-  const line=lines.get(lk);line.words.push(text);line.left=Math.min(line.left,left);line.right=Math.max(line.right,right);line.conf+=conf;line.height=Math.max(line.height,+c[9]);
+  const lines=paragraphs.get(pk);if(!lines.has(lk))lines.set(lk,{words:[],left,right,conf:0,height:0,top:+c[7],bottom:+c[7]+ +c[9]});
+  const line=lines.get(lk);line.words.push(text);line.left=Math.min(line.left,left);line.right=Math.max(line.right,right);line.conf+=conf;line.height=Math.max(line.height,+c[9]);line.top=Math.min(line.top,+c[7]);line.bottom=Math.max(line.bottom,+c[7]+ +c[9]);
  }
- return [...paragraphs.values()].map(lines=>({lines:[...lines.values()].map(l=>({text:l.words.join(' '),left:l.left,right:l.right,conf:l.conf/l.words.length,height:l.height}))}));
+ // Recognition can merge a whole page into one paragraph; a blank gap between lines starts a new one.
+ const out=[];
+ for(const group of paragraphs.values()){
+  const lines=[...group.values()].map(l=>({text:l.words.join(' '),left:l.left,right:l.right,conf:l.conf/l.words.length,height:l.height,top:l.top,bottom:l.bottom}));
+  const heights=lines.map(l=>l.bottom-l.top).sort((a,b)=>a-b),typical=heights[Math.floor(heights.length/2)]||0;
+  let current=[];
+  for(const line of lines){const prev=current[current.length-1];if(prev&&typical&&line.top-prev.bottom>typical*0.9){out.push({lines:current});current=[];}current.push(line);}
+  if(current.length)out.push({lines:current});
+ }
+ return out.map(p=>({lines:p.lines.map(({top,bottom,...l})=>l)}));
 }
 
 const asParagraphs=input=>{
@@ -134,27 +147,42 @@ export function readTasks(input,today=new Date()){
   while(headerLeft>0&&p.lines.length&&p.lines[0].text.length<=50&&!/[.!?]$/.test(p.lines[0].text)&&!/^[a-z]/.test(p.lines[1]?.text??'')){p.lines.shift();headerLeft--;}
   if(!p.lines.length)continue;
   headerLeft=0;
+  // An X-style header is a display name above an @handle.
+  const handle=p.lines.findIndex(l=>HANDLE.test(l.text));
+  if(handle>=0){if(!author&&handle>0)author=p.lines[handle-1].text.replace(/[^\p{L}\p{N}\s.'-]+/gu,'').trim();p.lines.splice(Math.max(0,handle-1),handle>0?2:1);if(!p.lines.length)continue;}
   // A post's header (author, headline, time) is dropped; the author's name is kept for the title.
   const at=p.lines.findIndex(l=>AUTHOR.test(l.text));
   if(at>=0){if(!author)author=p.lines[at].text.match(AUTHOR)[1].replace(/\s+\S{1,3}$/,'').trim();let end=at+1;while(end<p.lines.length&&end<=at+3&&p.lines[end].text.length<=50&&!/[.!?]$/.test(p.lines[end].text)&&!/^[a-z]/.test(p.lines[end+1]?.text??''))end++;p.lines.splice(0,end);headerLeft=Math.max(0,at+3-end+1);}
   // Single words like "Like" or "Share" are interface labels on their own, but ordinary words inside running text.
   const prose=isProse(p.lines);
-  const lines=p.lines.filter(l=>!CHROME_LINE.test(l.text)&&!SALUTATION.test(l.text)&&(prose||!NOISE.test(l.text)&&letters(l.text)>=3));
+  const lines=p.lines.filter(l=>!CHROME_LINE.test(l.text)&&!URL_LINE.test(l.text)&&!SALUTATION.test(l.text)&&(prose||!NOISE.test(l.text)&&letters(l.text)>=3));
   if(lines.length)kept.push(lines);
  }
- const items=[],prose=[];
+ const items=[],prose=[],order=[];
  for(const lines of kept){
   const stripped=lines.map(l=>({...l,...strip(l.text)}));
   const marked=stripped.filter(l=>l.marked).length;
-  if(marked>=1&&(marked>=2||lines.length===1)||!isProse(lines)&&lines.length>=3){
-   // A list: each line is an item, except wrapped continuations of the item above.
+  if(marked>=1||!isProse(lines)&&lines.length>=3){
+   let current=null;
    for(const l of stripped){
+    if(marked){
+     // A numbered or bulleted item runs until the next marker; lines before the first marker are headings.
+     // An unmarked line continues the item when the item's last line wrapped: it was long, ended on a
+     // joining word or comma, or the next line starts in lower case or with a number.
+     const wrapped=current&&!/[.!?:]$/.test(current.last)&&(current.last.length>=40||/(?:,|\b(?:the|a|an|and|or|of|to|in|on|for|with|by|from|at|as|than|over|across|into|that|is|are|was|were|be|by))$/i.test(current.last)||/^[a-z\d(]/.test(l.text));
+     if(l.marked){current={text:l.text,last:l.text,done:l.done,marked:true};items.push(current);order.push(current);}
+     else if(wrapped){current.text=(current.text+' '+l.text).replace(/(\p{L})- (\p{Ll})/gu,'$1$2');current.last=l.text;}
+     else{const item={text:l.text,heading:!current};items.push(item);order.push(item);current=null;}
+     continue;
+    }
+    // Without markers each line is an item, except a lower-case line continuing the one above.
     const prev=items[items.length-1];
-    if(prev&&prev.group===lines&&!l.marked&&marked&&/^[a-z(]/.test(l.text)&&!/[.!?:]$/.test(prev.text)){prev.text+=' '+l.text;continue;}
-    const others=lines.filter(x=>x!==lines[0]&&x.height).map(x=>x.height);const heading=!marked&&l===stripped[0]&&others.length>=2&&l.height>Math.max(...others)*1.15;
-    items.push({text:l.text,done:l.done,marked:l.marked,group:lines,listHasMarks:marked>0,heading});
+    if(prev&&prev.group===lines&&/^[a-z(]/.test(l.text)&&!/[.!?:]$/.test(prev.text)){prev.text+=' '+l.text;continue;}
+    const others=lines.filter(x=>x!==lines[0]&&x.height).map(x=>x.height);
+    const item={text:l.text,group:lines,heading:l===stripped[0]&&others.length>=2&&l.height>Math.max(...others)*1.15};
+    items.push(item);order.push(item);
    }
-  }else prose.push(joinLines(stripped));
+  }else{const text=joinLines(stripped);prose.push(text);order.push({prose:text});}
  }
  const seen=new Set(),drafts=[];
  const push=(text,selected)=>{
@@ -164,17 +192,23 @@ export function readTasks(input,today=new Date()){
   const id=title.toLowerCase();if(seen.has(id)||drafts.length>=MAX_DRAFTS)return;seen.add(id);
   drafts.push({title,date:due,selected,notes:''});
  };
- // In a list, unmarked lines among marked ones are usually headings, so they start unselected.
- for(const item of items)push(item.text,!item.heading&&!item.done&&(!item.listHasMarks||item.marked)&&!(items.length>1&&item===items[0]&&!item.marked&&items.some(i=>i.marked)));
+ // A to-do list asks for things (verbs, requests) or names short errands. A list of facts or links,
+ // like a thread of resources, is something to read, not a set of tasks.
+ const entries=items.filter(i=>!i.heading);
+ const doable=i=>actionTitle(i.text)||i.text.length<=40&&i.text.split(/\s+/).length<=6&&!/^\d/.test(i.text);
+ const todo=entries.length>0&&entries.filter(doable).length/entries.length>=0.5;
+ if(todo)for(const item of items)push(item.text,!item.heading&&!item.done);
  const listCount=drafts.length;
  // In running text, only sentences that ask for something become tasks.
  for(const text of prose)for(const sentence of text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d“"'])/u)){const title=actionTitle(sentence);if(title)push(title,true);}
  if(drafts.length)return {mode:listCount?'list':'prose',drafts};
- const all=prose.join('\n\n')||items.map(i=>i.text).join('\n');
+ const all=order.map(o=>o.prose??(o.heading?o.text:'• '+o.text)).join('\n\n');
  if(letters(all)<40)return {mode:'empty',drafts:[]};
- const firstSentence=(prose[0]??all).split(/(?<=[.!?])\s+/)[0].replace(/[.!?]+$/,'');
+ const opening=(prose[0]??entries[0]?.text??all).replace(DATE_PREFIX,'');
+ let first=opening.split(/(?<=[.!?])\s+/)[0].replace(/[.!?]+$/,'');
+ if(first.length>90)first=first.slice(0,89).replace(/\s+\S*$/,'').replace(/[,;:]$/,'')+'…';
  const lead=author?`Read ${author}'s post: `:'Read: ';
- return {mode:'save',drafts:[{title:fitTitle(lead+firstSentence),date:'',selected:true,notes:all.slice(0,4000)}]};
+ return {mode:'save',drafts:[{title:fitTitle(lead+first),date:'',selected:true,notes:all.slice(0,4000)}]};
 }
 
 /** Draft tasks from recognized text (see readTasks). */

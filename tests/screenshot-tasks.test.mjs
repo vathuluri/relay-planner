@@ -15,7 +15,7 @@ test('a synthetic checklist becomes draft tasks with due dates',()=>{
   {title:'Draft onboarding email',date:'2027-01-05',selected:true},
   {title:'Update the roadmap deck and share with partners',date:'',selected:true},
   {title:'Fix login bug',date:'2026-12-30',selected:true},
-  {title:'Ship v2',date:'2027-02-01',selected:false},
+  {title:'Ship v2',date:'2027-02-01',selected:true},
   {title:'Call vendor',date:'2026-12-28',selected:true},
  ]);
 });
@@ -28,6 +28,17 @@ test('a social post is not split into tasks; it can be saved as one task with it
  assert.ok(drafts[0].notes.startsWith("It's hard to overstate")&&drafts[0].notes.includes('as we would like.'));
  assert.ok(!/likes this|Founder at|728|2nd/.test(drafts[0].notes));
  assert.deepEqual(readTasks('12:30\n\nOK',saturday),{mode:'empty',drafts:[]});
+});
+
+test('a numbered thread of facts and links is saved as one post, with items kept whole',()=>{
+ const thread=`Post\n\nExample Data\n@exampledata\n\nDec 26th, 2026: If you sell anything B2B, we\nposted 3 free lists today with 41,200 suppliers.\n\n1. 10,357 regional suppliers worth 2.1 billion\ndollars went to small businesses over\nthe last 90 days\nexample.com/exampledata/sta...\n\n2. 20,539 active permits in\nExample County, with 5,190 permits expiring by Mar 31st,\n2027\nexample.com/exampledata/sta...\n\nPost your reply`;
+ const {mode,drafts}=readTasks(thread,saturday);
+ assert.equal(mode,'save');assert.equal(drafts.length,1);
+ assert.equal(drafts[0].title,"Read Example Data's post: If you sell anything B2B, we posted 3 free lists today with 41,200 suppliers");
+ assert.ok(drafts[0].notes.includes('• 20,539 active permits in Example County, with 5,190 permits expiring by Mar 31st, 2027'));
+ assert.ok(!/example\.com|Post your reply|@exampledata/.test(drafts[0].notes));
+ const sprint=readTasks(`Sprint\n1. Fix the login bug on\nSafari before Friday\n2. Ship the release notes`,saturday);
+ assert.deepEqual(sprint.drafts.map(d=>[d.title,d.selected]),[['Sprint',false],['Fix the login bug on Safari',true],['Ship the release notes',true]]);
 });
 
 test('in running text only requests become tasks, without greetings or sign-offs',()=>{
