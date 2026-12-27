@@ -1,13 +1,13 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
-import {draftTasksFromText,extractDue,MAX_DRAFTS,MAX_TITLE} from '../public/screenshot-tasks.js';
+import {draftTasksFromText,readTasks,paragraphsFromTsv,extractDue,MAX_DRAFTS,MAX_TITLE} from '../public/screenshot-tasks.js';
 import {ocrAssets,PAGE_CSP,OCR_WORKER_CSP} from '../scripts/ocr-assets.mjs';
 
 const saturday=new Date(2026,11,26);
 
 test('a synthetic checklist becomes draft tasks with due dates',()=>{
  const text=`Launch checklist\n10:42 AM\n• Send launch notes to the design team by Fri\n- [ ] Review pricing page copy tomorrow\n[x] Book the venue\n1. Draft onboarding email, due Jan 5\n2) Update the roadmap deck\n   and share with partners\n☐ Fix login bug 12/30\nReply   Forward\nShip v2 on 2027-02-01\n- Call vendor next Monday\n- Call vendor next Monday`;
- assert.deepEqual(draftTasksFromText(text,saturday),[
+ assert.deepEqual(draftTasksFromText(text,saturday).map(({notes,...d})=>d),[
   {title:'Launch checklist',date:'',selected:false},
   {title:'Send launch notes to the design team',date:'2027-01-01',selected:true},
   {title:'Review pricing page copy',date:'2026-12-27',selected:true},
@@ -18,6 +18,35 @@ test('a synthetic checklist becomes draft tasks with due dates',()=>{
   {title:'Ship v2',date:'2027-02-01',selected:false},
   {title:'Call vendor',date:'2026-12-28',selected:true},
  ]);
+});
+
+test('a social post is not split into tasks; it can be saved as one task with its text',()=>{
+ const post=`Pat Example likes this\n\nJordan Sample in · 2nd\nFounder at Example Labs\n1d ·\nIt's hard to overstate how fast small teams are\nchanging. Planning used to be something you did\nonce a quarter and then forgot about.\n\nBy writing things down and sharing them, you could\nextend what a team remembers. That was useful, but\nalso slow, and not nearly as accessible as we would\nlike.\n\n2027 will show us the rise of shared plans.\n\n728 77 13`;
+ const {mode,drafts}=readTasks(post,saturday);
+ assert.equal(mode,'save');assert.equal(drafts.length,1);
+ assert.equal(drafts[0].title,"Read Jordan Sample's post: It's hard to overstate how fast small teams are changing");
+ assert.ok(drafts[0].notes.startsWith("It's hard to overstate")&&drafts[0].notes.includes('as we would like.'));
+ assert.ok(!/likes this|Founder at|728|2nd/.test(drafts[0].notes));
+ assert.deepEqual(readTasks('12:30\n\nOK',saturday),{mode:'empty',drafts:[]});
+});
+
+test('in running text only requests become tasks, without greetings or sign-offs',()=>{
+ const email=`Hi Sam,\n\nThanks for the call today. Please send the signed contract by Friday.\nCan you also book a room for the kickoff next Monday? We need to\nfinalize the budget before the holidays. The team enjoyed the demo.\n\nThanks,\nAlex`;
+ const {mode,drafts}=readTasks(email,saturday);
+ assert.equal(mode,'prose');
+ assert.deepEqual(drafts.map(d=>[d.title,d.date]),[['Send the signed contract','2027-01-01'],['Book a room for the kickoff','2026-12-28'],['Finalize the budget before the holidays','']]);
+});
+
+test('layout from recognition separates wrapped prose from ragged lists and finds headings',()=>{
+ const row=(par,line,word,left,width,height,text,conf=90)=>['5','1','1',par,line,word,left,10*line,width,height,conf,text].join('\t');
+ const tsv=['level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext',
+  row(1,1,1,10,200,40,'Groceries'),row(1,2,1,10,60,24,'Milk'),row(1,3,1,10,60,24,'Eggs'),row(1,4,1,10,180,24,'Call'),row(1,4,2,200,100,24,'plumber'),row(1,5,1,10,50,24,'smudge',12),
+  row(2,1,1,10,900,24,'This sentence runs across the whole column and keeps going'),row(2,2,1,10,880,24,'Because it wraps it fills the width nearly every time'),row(2,3,1,10,300,24,'and stops here.')].join('\n');
+ const paragraphs=paragraphsFromTsv(tsv);
+ assert.equal(paragraphs.length,2);assert.deepEqual(paragraphs[0].lines[3],{text:'Call plumber',left:10,right:300,conf:90,height:24});
+ const {mode,drafts}=readTasks({paragraphs},saturday);
+ assert.equal(mode,'list');
+ assert.deepEqual(drafts.map(d=>[d.title,d.selected]),[['Groceries',false],['Milk',true],['Eggs',true],['Call plumber',true]]);
 });
 
 test('dates are read conservatively',()=>{

@@ -59,36 +59,123 @@ const NOISE=new RegExp('^(?:\\d{1,2}:\\d{2}(?:\\s?[ap]m)?|[\\d\\s.,:%$€£/-]+|
 
 const clean=s=>s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,' ').replace(/[|_~`^]{2,}/g,' ').replace(/\s+/g,' ').trim();
 
-/** Draft tasks from recognized text. Each draft is {title, date, selected}; checked-off items start unselected. */
-export function draftTasksFromText(text,today=new Date()){
- if(typeof text!=='string')return [];
- const base=new Date(today.getFullYear(),today.getMonth(),today.getDate());
- const lines=text.slice(0,MAX_TEXT).split(/\r?\n/);
- const items=[];
- for(const raw of lines){
-  if(!raw.trim()){items.push(null);continue;}
-  // Strip any mix of bullets and checkboxes ("- [ ]", "1. ☐"), noting whether one was checked.
-  let body=raw,done=false,marked=false;
-  for(let i=0;i<3;i++){const before=body;if(DONE_BOX.test(body))done=true;body=body.replace(DONE_BOX,'').replace(OPEN_BOX,'').replace(BULLET,'');if(body===before)break;marked=true;}
-  body=clean(body);
-  if(!body)continue;
-  const previous=items[items.length-1];
-  // A line that starts in lower case and follows an unfinished line continues it (wrapped text).
-  if(previous&&!marked&&/^[a-z(]/.test(body)&&!/[.!?:]$/.test(previous.text)&&previous.text.length+body.length<200){previous.text+=' '+body;continue;}
-  items.push({text:body,done,marked});
+// Interface text from feeds, mail and chat apps: reactions, follow buttons, connection degrees, timestamps.
+const CHROME_LINE=/\b(?:likes|liked|loves|celebrates|commented on|reposted|shared) this\b|^\+?\s*follow$|^(?:promoted|sponsored|suggested|see more|see translation|visit my website|view profile|message|connect|send|like|comment|repost|share)$|…\s*more$|\bfollowers?\b|^\d+(?:st|nd|rd|th)\+?$|[·•]\s*(?:1st|2nd|3rd\+?)\b|^(?:\d+[smhdwy]|now|edited)(?:\s*[·•]\s*\S*)?$/i;
+const AUTHOR=/^(.{2,60}?)\s+(?:\S{1,3}\s+)?[·•\-]\s*(?:1st|2nd|3rd\+?)\b/;
+const LEAD_IN=/^(?:please\s+|pls\s+|todo:?\s*|to-do:?\s*|reminder:?\s*|action(?: item)?:?\s*|next(?: step)?:?\s*|(?:i|we|you)\s+(?:really\s+)?(?:need|have|got)\s+to\s+|need\s+to\s+|(?:don'?t|do not)\s+forget\s+to\s+|remember\s+to\s+|let'?s\s+|(?:can|could|would|will)\s+you(?:\s+please)?\s+)/i;
+const VERBS=new Set('add ask approve assign book bring buy call cancel change check clean close collect complete confirm contact create decide delete deliver deploy design discuss do download draft drop email file fill finalize find finish fix follow get give go handle hire invite join look make mail meet merge message move notify open order organize pack pay pick plan post prepare present print publish read reach record refactor register release remind remove renew rent reply request research reschedule reserve respond return review revise run schedule send set setup share ship sign sort start submit sync talk test text tell try update upgrade upload verify visit watch write'.split(' '));
+const CUE=/\b(?:(?:i|we|you)\s+(?:need|needs|have|has)\s+to|remember\s+to|(?:don'?t|do not)\s+forget|to-?do\b|action item|follow up)\b/i;
+
+const SALUTATION=/^(?:hi|hello|hey|dear|thanks|thank you|many thanks|cheers|best|best regards|kind regards|regards|sincerely|warmly|sent from my \w+)\b[^.!?]{0,30}[,!.]?$/i;
+const letters=s=>s.match(/\p{L}/gu)?.length??0;
+const strip=raw=>{let body=raw,done=false,marked=false;for(let i=0;i<3;i++){const before=body;if(DONE_BOX.test(body))done=true;body=body.replace(DONE_BOX,'').replace(OPEN_BOX,'').replace(BULLET,'');if(body===before)break;marked=true;}return {text:clean(body),done,marked};};
+const capFirst=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const fitTitle=t=>t.length>MAX_TITLE?t.slice(0,MAX_TITLE-1).replace(/\s+\S*$/,'')+'…':t;
+const joinLines=lines=>lines.map(l=>l.text).join('\n').replace(/(\p{L})-\n(\p{Ll})/gu,'$1$2').replace(/\n/g,' ').replace(/\s+/g,' ').trim();
+
+/** Groups Tesseract TSV output into paragraphs of lines, each with its left edge, right edge and confidence. */
+export function paragraphsFromTsv(tsv){
+ const paragraphs=new Map();
+ for(const row of String(tsv??'').split('\n').slice(1)){
+  const c=row.split('\t');if(c.length<12||c[0]!=='5')continue;
+  const text=c.slice(11).join('\t').trim(),conf=Number(c[10]);if(!text||!(conf>=0))continue;
+  const pk=c[2]+'.'+c[3],lk=c[4],left=+c[6],right=+c[6]+ +c[8];
+  if(!paragraphs.has(pk))paragraphs.set(pk,new Map());
+  const lines=paragraphs.get(pk);if(!lines.has(lk))lines.set(lk,{words:[],left,right,conf:0,height:0});
+  const line=lines.get(lk);line.words.push(text);line.left=Math.min(line.left,left);line.right=Math.max(line.right,right);line.conf+=conf;line.height=Math.max(line.height,+c[9]);
  }
- // In a list, unmarked lines are usually headings or context, so they start unselected.
- const list=items.some(i=>i?.marked);
- const seen=new Set(),drafts=[];
- for(const item of items){
-  if(!item)continue;
-  const {due,rest}=extractDue(item.text,base);
-  let title=rest.replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g,'');
-  if(title.length>MAX_TITLE)title=title.slice(0,MAX_TITLE-1).replace(/\s+\S*$/,'')+'…';
-  if((title.match(/\p{L}/gu)?.length??0)<3||NOISE.test(title))continue;
-  const id=title.toLowerCase();if(seen.has(id))continue;seen.add(id);
-  drafts.push({title,date:due,selected:!item.done&&(!list||item.marked)});
-  if(drafts.length>=MAX_DRAFTS)break;
- }
- return drafts;
+ return [...paragraphs.values()].map(lines=>({lines:[...lines.values()].map(l=>({text:l.words.join(' '),left:l.left,right:l.right,conf:l.conf/l.words.length,height:l.height}))}));
 }
+
+const asParagraphs=input=>{
+ if(typeof input==='string')return input.slice(0,MAX_TEXT).split(/\n\s*\n/).map(p=>({lines:p.split(/\r?\n/).filter(l=>l.trim()).map(text=>({text}))})).filter(p=>p.lines.length);
+ if(Array.isArray(input?.paragraphs))return input.paragraphs;
+ return [];
+};
+
+/** A paragraph is prose when its lines are wrapped sentences rather than separate items. */
+function isProse(lines){
+ if(lines.length<2)return false;
+ const body=lines.slice(0,-1);
+ const widths=lines.map(l=>l.right-l.left).filter(Number.isFinite);
+ if(widths.length===lines.length){
+  // Wrapped text fills the column on every line but the last; list items are ragged.
+  const max=Math.max(...widths);
+  if(body.filter((l,i)=>widths[i]>=max*0.8).length/body.length>=0.6&&body.length>=1&&lines.some(l=>l.text.length>30))return true;
+ }
+ let wraps=0;for(let i=1;i<lines.length;i++){const prev=lines[i-1].text,next=lines[i].text;if(/^[a-z(“"']/.test(next)||!/[.!?:;)]$/.test(prev)&&/\b(?:the|a|an|and|or|of|to|in|on|for|with|by|that|is|are|was|be|as|at|from|but|not|nor)$/i.test(prev))wraps++;}
+ return wraps/(lines.length-1)>=0.3;
+}
+
+/** Turns one sentence into a task title, or returns '' when it doesn't ask for anything to be done. */
+function actionTitle(sentence){
+ const s=sentence.trim().replace(/[.!]+$/,'');if(!s||s.length>160)return '';
+ const lead=s.match(LEAD_IN);const rest=(lead?s.slice(lead[0].length):s).replace(/^also\s+/i,'');
+ const first=rest.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g,'');
+ if(lead||VERBS.has(first))return capFirst(rest.replace(/\?$/,''));
+ return CUE.test(s)?capFirst(s.replace(/\?$/,'')):'';
+}
+
+/**
+ * Reads tasks from recognized screenshot text (a string, or {paragraphs} from paragraphsFromTsv).
+ * Returns {mode, drafts}: 'list' for checklists, 'prose' for action sentences found in running text,
+ * 'save' when the text is a post or article with nothing to do (one draft to keep it, text in notes),
+ * and 'empty' when no readable text was found. Drafts are {title, date, selected, notes}.
+ */
+export function readTasks(input,today=new Date()){
+ const base=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+ const paragraphs=asParagraphs(input).map(p=>({lines:p.lines.filter(l=>!(l.conf<35)).map(l=>({...l,text:clean(String(l.text??''))})).filter(l=>l.text)})).filter(p=>p.lines.length);
+ let author='',headerLeft=0;
+ const kept=[];
+ for(const p of paragraphs){
+  // Timestamps like "1d ·" can open the first line of a post; recognition may read the dot as a dash.
+  p.lines=p.lines.map(l=>({...l,text:l.text.replace(/^\d{1,2}[smhdwy]\s*[·•\-–]\s*/,'')})).filter(l=>l.text);
+  // The author's headline can sit in its own paragraphs just below the name.
+  while(headerLeft>0&&p.lines.length&&p.lines[0].text.length<=50&&!/[.!?]$/.test(p.lines[0].text)&&!/^[a-z]/.test(p.lines[1]?.text??'')){p.lines.shift();headerLeft--;}
+  if(!p.lines.length)continue;
+  headerLeft=0;
+  // A post's header (author, headline, time) is dropped; the author's name is kept for the title.
+  const at=p.lines.findIndex(l=>AUTHOR.test(l.text));
+  if(at>=0){if(!author)author=p.lines[at].text.match(AUTHOR)[1].replace(/\s+\S{1,3}$/,'').trim();let end=at+1;while(end<p.lines.length&&end<=at+3&&p.lines[end].text.length<=50&&!/[.!?]$/.test(p.lines[end].text)&&!/^[a-z]/.test(p.lines[end+1]?.text??''))end++;p.lines.splice(0,end);headerLeft=Math.max(0,at+3-end+1);}
+  // Single words like "Like" or "Share" are interface labels on their own, but ordinary words inside running text.
+  const prose=isProse(p.lines);
+  const lines=p.lines.filter(l=>!CHROME_LINE.test(l.text)&&!SALUTATION.test(l.text)&&(prose||!NOISE.test(l.text)&&letters(l.text)>=3));
+  if(lines.length)kept.push(lines);
+ }
+ const items=[],prose=[];
+ for(const lines of kept){
+  const stripped=lines.map(l=>({...l,...strip(l.text)}));
+  const marked=stripped.filter(l=>l.marked).length;
+  if(marked>=1&&(marked>=2||lines.length===1)||!isProse(lines)&&lines.length>=3){
+   // A list: each line is an item, except wrapped continuations of the item above.
+   for(const l of stripped){
+    const prev=items[items.length-1];
+    if(prev&&prev.group===lines&&!l.marked&&marked&&/^[a-z(]/.test(l.text)&&!/[.!?:]$/.test(prev.text)){prev.text+=' '+l.text;continue;}
+    const others=lines.filter(x=>x!==lines[0]&&x.height).map(x=>x.height);const heading=!marked&&l===stripped[0]&&others.length>=2&&l.height>Math.max(...others)*1.15;
+    items.push({text:l.text,done:l.done,marked:l.marked,group:lines,listHasMarks:marked>0,heading});
+   }
+  }else prose.push(joinLines(stripped));
+ }
+ const seen=new Set(),drafts=[];
+ const push=(text,selected)=>{
+  const {due,rest}=extractDue(text,base);
+  const title=fitTitle(rest.replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g,''));
+  if(letters(title)<3||NOISE.test(title))return;
+  const id=title.toLowerCase();if(seen.has(id)||drafts.length>=MAX_DRAFTS)return;seen.add(id);
+  drafts.push({title,date:due,selected,notes:''});
+ };
+ // In a list, unmarked lines among marked ones are usually headings, so they start unselected.
+ for(const item of items)push(item.text,!item.heading&&!item.done&&(!item.listHasMarks||item.marked)&&!(items.length>1&&item===items[0]&&!item.marked&&items.some(i=>i.marked)));
+ const listCount=drafts.length;
+ // In running text, only sentences that ask for something become tasks.
+ for(const text of prose)for(const sentence of text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d“"'])/u)){const title=actionTitle(sentence);if(title)push(title,true);}
+ if(drafts.length)return {mode:listCount?'list':'prose',drafts};
+ const all=prose.join('\n\n')||items.map(i=>i.text).join('\n');
+ if(letters(all)<40)return {mode:'empty',drafts:[]};
+ const firstSentence=(prose[0]??all).split(/(?<=[.!?])\s+/)[0].replace(/[.!?]+$/,'');
+ const lead=author?`Read ${author}'s post: `:'Read: ';
+ return {mode:'save',drafts:[{title:fitTitle(lead+firstSentence),date:'',selected:true,notes:all.slice(0,4000)}]};
+}
+
+/** Draft tasks from recognized text (see readTasks). */
+export function draftTasksFromText(text,today=new Date()){return typeof text==='string'?readTasks(text,today).drafts:[];}

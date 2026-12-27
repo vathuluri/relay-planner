@@ -3,7 +3,7 @@ import {taskTimeLabel} from './activity-time.js';
 import {taskListRows} from './task-list.js';
 import {hourlyRows,hourLabel} from './hourly.js';
 import {dayKey,parseDay,addDays,weekStart,monthDays,sortTasks,reschedule} from './calendar.js';
-import {draftTasksFromText} from './screenshot-tasks.js';
+import {readTasks} from './screenshot-tasks.js';
 import {readScreenshotText} from './screenshot-reader.js';
 import {MAX_SCREENSHOTS_PER_TASK,screenshotRefs,unreferencedScreenshots,prepareScreenshot,createLocalScreenshotStore,removeOrphanedScreenshots} from './screenshots.js';
 const $=id=>document.getElementById(id);
@@ -208,7 +208,10 @@ function renderImportDrafts(){
     const check=document.createElement('input');check.type='checkbox';check.checked=d.selected;check.dataset.importIndex=i;check.setAttribute('aria-label','Create this task');
     const title=document.createElement('input');title.type='text';title.maxLength=120;title.value=d.title;title.dataset.importTitle=i;title.setAttribute('aria-label','Task title');title.autocomplete='off';
     const date=document.createElement('input');date.type='date';date.value=d.date;date.dataset.importDate=i;date.setAttribute('aria-label','Due date');
-    li.append(check,title,date);list.append(li);
+    const due=document.createElement('label');due.className='import-due';due.append('Due ',date);
+    li.append(check,title,due);
+    if(d.notes){const note=document.createElement('p');note.className='import-notes';note.textContent=d.notes.length>220?d.notes.slice(0,220).replace(/\s+\S*$/,'')+'…':d.notes;li.append(note);}
+    list.append(li);
   });
   const count=importDrafts.filter(d=>d.selected&&d.title.trim()).length;
   $('create-screenshot-tasks').disabled=importReading||!count;
@@ -228,10 +231,11 @@ async function readImport(file){
   const token=++importToken;importFile=file;importDrafts=[];importReading=true;renderImportDrafts();
   $('screenshot-import-progress').hidden=false;$('screenshot-import-progress').value=0;importStatus('Reading the screenshot on this device…');
   try{
-    const text=await readScreenshotText(file,{onProgress:p=>{if(token===importToken)$('screenshot-import-progress').value=p;}});
+    const read=await readScreenshotText(file,{onProgress:p=>{if(token===importToken)$('screenshot-import-progress').value=p;}});
     if(token!==importToken)return;
-    importDrafts=draftTasksFromText(text,now);
-    importStatus(importDrafts.length?`Found ${importDrafts.length} possible ${importDrafts.length===1?'task':'tasks'}.`:'No task text found. Try a sharper screenshot, or one with typed text.');
+    const found=readTasks(read.paragraphs.length?read:read.text,now);importDrafts=found.drafts;
+    const n=importDrafts.length,tasksWord=n===1?'task':'tasks';
+    importStatus({list:`Found ${n} ${tasksWord} in a list.`,prose:`Found ${n} ${tasksWord} in the text. Other sentences were left out.`,save:'This looks like a post or article, not a to-do list. You can save it as one task, with its text in the notes.',empty:'No readable text found. Try a sharper screenshot, or one with typed text.'}[found.mode]);
   }catch(err){if(token!==importToken)return;importFile=null;importStatus(err?.message||'That screenshot could not be read.');}
   finally{if(token===importToken){importReading=false;$('screenshot-import-progress').hidden=true;renderImportDrafts();}}
 }
@@ -270,7 +274,7 @@ $('screenshot-import-form').onsubmit=async e=>{
     if(token!==importToken){sweepShots();return;}
   }
   const project=$('screenshot-import-project').value;
-  const created=chosen.map(d=>({id:crypto.randomUUID(),title:d.title.trim().slice(0,120),project,owner:'human',date:d.date,time:'',status:'planned',notes:'',result:'',link:'',history:[],...(ref?{screenshots:[ref]}:{})}));
+  const created=chosen.map(d=>({id:crypto.randomUUID(),title:d.title.trim().slice(0,120),project,owner:'human',date:d.date,time:'',status:'planned',notes:String(d.notes??'').slice(0,4000),result:'',link:'',history:[],...(ref?{screenshots:[ref]}:{})}));
   const saved=change(created.length===1?'1 task added from a screenshot':`${created.length} tasks added from a screenshot`,list=>[...list,...created.map(t=>event(t,'Created from a screenshot'))]);
   if(saved instanceof Promise?await saved:saved){if(token===importToken)$('screenshot-import').close();}
   else if(token===importToken){importStatus('The tasks were not saved. Try again.');renderImportDrafts();}

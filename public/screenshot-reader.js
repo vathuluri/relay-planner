@@ -1,6 +1,7 @@
 // Reads the text in a screenshot on this device. The image never leaves the browser: recognition runs
 // in a self-hosted worker (Tesseract.js under /ocr/), which may fetch only Relay's own files.
 import {MAX_SOURCE_BYTES,checkImageHeader} from './screenshots.js';
+import {paragraphsFromTsv} from './screenshot-tasks.js';
 
 const TYPES=/^image\/(?:png|jpeg|webp|gif)$/;
 const MAX_READ_EDGE=3000;
@@ -23,7 +24,7 @@ async function forReading(file){
  }finally{bitmap.close?.();}
 }
 
-/** Returns the text recognized in an image file. `onProgress` gets values from 0 to 1. */
+/** Returns {text, paragraphs} recognized in an image file; paragraphs keep line positions for layout. `onProgress` gets values from 0 to 1. */
 export async function readScreenshotText(file,{onProgress=()=>{}}={}){
  if(!(file instanceof Blob)||!TYPES.test(file.type))throw Error('Use a PNG, JPEG, WebP or GIF image.');
  if(file.size>MAX_SOURCE_BYTES)throw Error('That image is too large. Use one under 20 MB.');
@@ -40,8 +41,9 @@ export async function readScreenshotText(file,{onProgress=()=>{}}={}){
  });
  let timer;
  try{
-  const result=await Promise.race([worker.recognize(canvas),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Reading the screenshot took too long.')),TIMEOUT_MS);})]);
-  return typeof result?.data?.text==='string'?result.data.text:'';
+  const result=await Promise.race([worker.recognize(canvas,{},{text:true,tsv:true}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Reading the screenshot took too long.')),TIMEOUT_MS);})]);
+  const text=typeof result?.data?.text==='string'?result.data.text:'';
+  return {text,paragraphs:paragraphsFromTsv(result?.data?.tsv)};
  }finally{
   clearTimeout(timer);
   // The worker is ended after each read so no image data stays in memory.
