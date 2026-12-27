@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.7",
-    "@netlify/identity": "^2.0.0"
+    "@netlify/identity": "^2.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "tesseract.js": "7.0.0"
   }
 }

@@ -3,6 +3,9 @@ import {taskTimeLabel} from './activity-time.js';
 import {taskListRows} from './task-list.js';
 import {hourlyRows,hourLabel} from './hourly.js';
 import {dayKey,parseDay,addDays,weekStart,monthDays,sortTasks,reschedule} from './calendar.js';
+import {draftTasksFromText} from './screenshot-tasks.js';
+import {readScreenshotText} from './screenshot-reader.js';
+import {MAX_SCREENSHOTS_PER_TASK,screenshotRefs,unreferencedScreenshots,prepareScreenshot,createLocalScreenshotStore,removeOrphanedScreenshots} from './screenshots.js';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const projects=globalThis.relaySession?.projects??{launch:'Product launch',engineering:'Engineering',content:'Content studio'};
@@ -36,6 +39,10 @@ function seed(){
 }
 function load(){try{const saved=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(saved)&&saved.length<=1000&&saved.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&t.project in projects&&t.owner in owners&&t.status in statuses&&typeof t.date==='string'&&(!t.date||/^\d{4}-\d{2}-\d{2}$/.test(t.date))&&typeof t.time==='string'&&(!t.time||/^\d{2}:\d{2}$/.test(t.time))))return saved;}catch{}return seed();}
 let tasks=globalThis.relaySession?.tasks??load();
+// Screenshots: the open dialog edits `draftShots`; uploaded or removed images wait in `orphanShots`
+// and are deleted once neither the saved tasks nor the undo state refer to them.
+const shotStore=globalThis.relaySession?.screenshots??createLocalScreenshotStore();
+let draftShots=[],orphanShots=new Set(),shotCache=new Map(),shotBusy=0,dialogToken=0;
 let density='compact';try{if(localStorage.getItem('relay-calendar-density')==='expanded')density='expanded';}catch{}
 let cloudSaving=false;
 let taskFilter='inbox';
@@ -51,13 +58,40 @@ function renderTaskList(){
   $('agent-queue-note').hidden=taskFilter!=='agents';
   document.querySelectorAll('[data-task-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.taskFilter===taskFilter)));
   $('todo-count').textContent=taskListRows(tasks,'inbox',dayKey(now)).length;
-  $('todo-list').innerHTML=rows.length?rows.map(t=>`<article class="todo-row ${t.status==='done'?'todo-done':''}"><button class="todo-complete" data-todo-complete="${esc(t.id)}" aria-label="${t.status==='done'?'Reopen':'Complete'} ${esc(t.title)}" aria-pressed="${t.status==='done'}">${t.status==='done'?'✓':''}</button><button class="todo-open" data-task="${esc(t.id)}"><strong>${esc(t.title)}</strong><span>${esc(projects[t.project])}${t.owner!=='human'?` · ${esc(owners[t.owner])}`:''}${t.date?` · <time datetime="${esc(t.date)}" class="${t.date<dayKey(now)&&t.status!=='done'?'overdue':''}">${esc(t.date)}</time>`:''}${t.status!=='planned'?` · ${esc(statuses[t.status])}`:''}</span></button><button class="icon-button" data-task="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">⋯</button></article>`).join(''):`<div class="empty"><strong>${query?'No matching tasks.':'A little room for what’s next.'}</strong>${query?'Try another search.':'Add a task above to get started.'}</div>`;
+  $('todo-list').innerHTML=rows.length?rows.map(t=>`<article class="todo-row ${t.status==='done'?'todo-done':''}"><button class="todo-complete" data-todo-complete="${esc(t.id)}" aria-label="${t.status==='done'?'Reopen':'Complete'} ${esc(t.title)}" aria-pressed="${t.status==='done'}">${t.status==='done'?'✓':''}</button><button class="todo-open" data-task="${esc(t.id)}"><strong>${esc(t.title)}</strong><span>${esc(projects[t.project])}${t.owner!=='human'?` · ${esc(owners[t.owner])}`:''}${t.date?` · <time datetime="${esc(t.date)}" class="${t.date<dayKey(now)&&t.status!=='done'?'overdue':''}">${esc(t.date)}</time>`:''}${t.status!=='planned'?` · ${esc(statuses[t.status])}`:''}${screenshotRefs(t).length?` · ${screenshotRefs(t).length} screenshot${screenshotRefs(t).length===1?'':'s'}`:''}</span></button><button class="icon-button" data-task="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">⋯</button></article>`).join(''):`<div class="empty"><strong>${query?'No matching tasks.':'A little room for what’s next.'}</strong>${query?'Try another search.':'Add a task above to get started.'}</div>`;
 }
 document.addEventListener('relay:schedule',e=>{if(!cloudSaving&&!$('task-dialog').open){tasks=e.detail;undoState=null;render();}});
 function persist(){try{localStorage.setItem(storageKey,JSON.stringify(tasks));return true;}catch{return false;}}
 function notify(message,allowUndo=true){$('toast-message').textContent=message;$('undo').hidden=!allowUndo;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500);}
-function change(message,update){if(globalThis.relaySession)return saveCloud(message,update);undoState=structuredClone(tasks);tasks=update(tasks);const saved=persist();render();notify(saved?message:`${message} · Browser saving unavailable`);}
-async function saveCloud(message,update){if(cloudSaving)return;cloudSaving=true;const previous=structuredClone(tasks),next=update(structuredClone(tasks));$('workspace').inert=true;try{await globalThis.relaySession.save(next);undoState=previous;tasks=next;render();notify(message);}catch(err){notify(err.message||'Not saved. Refresh and try again.',false);}finally{cloudSaving=false;$('workspace').inert=false;}}
+function change(message,update){if(globalThis.relaySession)return saveCloud(message,update);undoState=structuredClone(tasks);tasks=update(tasks);const saved=persist();render();notify(saved?message:`${message} · Browser saving unavailable`);sweepShots();return true;}
+async function saveCloud(message,update){if(cloudSaving)return false;cloudSaving=true;const previous=structuredClone(tasks),next=update(structuredClone(tasks));$('workspace').inert=true;try{await globalThis.relaySession.save(next);undoState=previous;tasks=next;render();notify(message);sweepShots();return true;}catch(err){notify(err.message||'Not saved. Refresh and try again.',false);return false;}finally{cloudSaving=false;$('workspace').inert=false;}}
+function sweepShots(){
+  const open=$('task-dialog').open?[{screenshots:draftShots}]:[];
+  for(const id of unreferencedScreenshots([...orphanShots],tasks,undoState?[...undoState]:[],open)){orphanShots.delete(id);shotCache.delete(id);shotStore.remove(id).catch(()=>orphanShots.add(id));}
+}
+const shotStatus=text=>{$('task-screenshot-status').textContent=text;};
+function loadShot(id){if(!shotCache.has(id))shotCache.set(id,shotStore.get(id).catch(err=>{shotCache.delete(id);throw err;}));return shotCache.get(id);}
+function renderShots(){
+  const list=$('task-screenshot-list');
+  list.innerHTML=draftShots.map(s=>`<li class="screenshot-item"><button type="button" class="screenshot-thumb" data-shot-view="${esc(s.id)}" aria-label="View ${esc(s.name)}"><img data-shot-img="${esc(s.id)}" alt="${esc(s.name)}" width="${s.width}" height="${s.height}"></button><span class="screenshot-name" title="${esc(s.name)}">${esc(s.name)}</span><button type="button" class="icon-button" data-shot-remove="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">×</button></li>`).join('');
+  $('add-screenshot').disabled=draftShots.length>=MAX_SCREENSHOTS_PER_TASK;
+  for(const s of draftShots)loadShot(s.id).then(url=>{const img=list.querySelector(`[data-shot-img="${s.id}"]`);if(img)img.src=url;},()=>{const img=list.querySelector(`[data-shot-img="${s.id}"]`);if(img)img.closest('li').classList.add('screenshot-missing');});
+}
+async function addShots(files){
+  const images=[...files].filter(f=>f.type?.startsWith('image/'));if(!images.length)return;
+  const room=MAX_SCREENSHOTS_PER_TASK-draftShots.length;if(room<=0){shotStatus(`A task holds up to ${MAX_SCREENSHOTS_PER_TASK} screenshots.`);return;}
+  const token=dialogToken,batch=images.slice(0,room);shotBusy++;$('save-task').disabled=true;shotStatus(batch.length===1?'Adding screenshot…':`Adding ${batch.length} screenshots…`);
+  try{
+    for(const file of batch){
+      const {dataUrl,ref}=await prepareScreenshot(file,draftShots.length+1);
+      await shotStore.put(ref.id,dataUrl);orphanShots.add(ref.id);
+      if(token!==dialogToken){sweepShots();return;}
+      shotCache.set(ref.id,Promise.resolve(dataUrl));draftShots=[...draftShots,ref];renderShots();
+    }
+    shotStatus(images.length>room?`Added ${batch.length}. A task holds up to ${MAX_SCREENSHOTS_PER_TASK} screenshots.`:'Save the task to keep new screenshots.');
+  }catch(err){if(token===dialogToken)shotStatus(err.message||'Screenshot not added.');}
+  finally{shotBusy--;$('save-task').disabled=shotBusy>0;}
+}
 function event(task,text){return {...task,...(task.importReceipt?{importReceipt:{...task.importReceipt,ownerEdited:true}}:{}),history:[...(task.history||[]).slice(-9),{text,at:new Date().toISOString()}]};}
 function card(task,month=false){const agent=task.owner!=='human';return `<button draggable="${!task.activity}" class="${month?'month-task':'task-card'} ${esc(task.project)}" data-task="${esc(task.id)}" aria-label="${esc(task.title)}, ${esc(owners[task.owner])}, ${esc(statuses[task.status])}">${month?`${esc(task.time?taskTimeLabel(task):'')} ${esc(task.title)}`:`<time class="task-time">${esc(taskTimeLabel(task))}</time><span class="task-title">${esc(task.title)}</span><span class="task-owner"><span class="owner-mark ${agent?'agent-mark':''}">${agent?'⌘':'◉'}</span>${esc(task.activity?.agent||owners[task.owner])}</span><span class="task-status ${task.status}">${statuses[task.status]}</span>`}</button>`;}
 function dayTasks(date){return sortTasks(tasks.filter(t=>t.date===date));}
@@ -110,6 +144,7 @@ function openTask(id=null,date=selected){
   for(const field of ['title','project','owner','date','time','status','notes','result','link'])$(`task-${field}`).value=t[field]||'';
   syncQuickDates();$('delete-task').hidden=!id||!!t.activity||!!t.appendRequest||!!t.importReceipt;$('save-task').hidden=false;$('save-task').textContent=t.activity?'Save title':'Save task';$('task-title').readOnly=false;$('task-options').hidden=!!t.activity;document.querySelector('.quick-dates').hidden=!!t.activity;$('activity-receipt').hidden=!t.activity;$('activity-receipt').textContent=t.activity?`${t.activity.agent} · ${t.activity.kind}\nCompleted: ${t.activity.completedAt}\n${t.activity.startedAt?'Started: '+t.activity.startedAt+'\n':''}${t.activity.receiptTitle?'Original title: '+t.activity.receiptTitle+'\n':''}${t.result}\n\nYou can rename this card. Its original result and timestamps stay unchanged.`:'';
   $('task-history').innerHTML=(t.history||[]).map(e=>`<div>${esc(dateLabel(new Date(e.at),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))} · ${esc(e.text)}</div>`).join('');
+  dialogToken++;draftShots=t.activity?[]:screenshotRefs(t);$('task-screenshots').hidden=!!t.activity;shotStatus('');renderShots();
   $('task-dialog').showModal();$('task-title').focus();
 }
 document.addEventListener('click',e=>{
@@ -131,14 +166,116 @@ $('quick-task-form').onsubmit=async e=>{e.preventDefault();if(cloudSaving)return
 $('quick-task-title').oninput=()=>$('quick-task-title').setCustomValidity('');
 for(const id of ['close-dialog','cancel-dialog'])$(id).onclick=()=>$('task-dialog').close();
 $('task-dialog').addEventListener('click',e=>{if(e.target===$('task-dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
-$('task-form').onsubmit=e=>{
+$('task-form').onsubmit=async e=>{
   e.preventDefault();const title=$('task-title').value.trim();if(!title){$('task-title').setCustomValidity('Enter a task title.');$('task-title').reportValidity();return;}
+  if(shotBusy){shotStatus('Wait for the screenshot to finish adding.');return;}
   if(tasks.find(t=>t.id===editing)?.activity){change('Activity title updated',list=>list.map(t=>t.id===editing?event({...t,title},'Display title updated; source receipt unchanged'):t));$('task-dialog').close();return;}
   const link=$('task-link').value.trim();if(link&&!/^https?:\/\//i.test(link)){$('task-link').setCustomValidity('Use an http or https link.');$('task-link').reportValidity();return;}
   const old=tasks.find(t=>t.id===editing);const task={...old,id:editing||crypto.randomUUID(),history:old?.history||[]};
   for(const field of ['title','project','owner','date','time','status','notes','result','link'])task[field]=$(`task-${field}`).value.trim();
-  change(editing?'Task updated':'Task added',list=>editing?list.map(t=>t.id===editing?event(task,'Updated in demo'):t):[...list,event(task,'Created in demo')]);$('task-dialog').close();
+  if(draftShots.length||old?.screenshots)task.screenshots=draftShots;
+  // Keep the dialog open if the save fails, so newly added screenshots aren't lost.
+  const saved=change(editing?'Task updated':'Task added',list=>editing?list.map(t=>t.id===editing?event(task,'Updated in demo'):t):[...list,event(task,'Created in demo')]);
+  if(saved instanceof Promise?await saved:saved)$('task-dialog').close();
 };
+$('task-dialog').addEventListener('close',()=>{dialogToken++;draftShots=[];renderShots();shotCache.clear();sweepShots();});
+$('screenshot-viewer').addEventListener('close',()=>{$('screenshot-viewer-image').removeAttribute('src');});
+// Images left by an editor that closed without saving (a crash or closed tab) are removed a day later.
+// In the account app the latest saved schedule is read first, so an image another device just attached is kept.
+setTimeout(async()=>{try{const current=globalThis.relaySession?await globalThis.relaySession.latestTasks():tasks;if(Array.isArray(current))await removeOrphanedScreenshots(shotStore,[...current,...tasks,...draftShots.length?[{screenshots:draftShots}]:[]]);}catch{}},5000);
+$('add-screenshot').onclick=()=>$('task-screenshot-input').click();
+$('task-screenshot-input').onchange=e=>{const files=[...e.target.files];e.target.value='';addShots(files);};
+$('task-dialog').addEventListener('paste',e=>{if($('task-screenshots').hidden)return;const files=[...(e.clipboardData?.files??[])].filter(f=>f.type.startsWith('image/'));if(files.length){e.preventDefault();addShots(files);}});
+$('task-screenshots').addEventListener('dragover',e=>{if([...(e.dataTransfer?.types??[])].includes('Files')){e.preventDefault();$('task-screenshots').classList.add('drop-target');}});
+$('task-screenshots').addEventListener('dragleave',()=>$('task-screenshots').classList.remove('drop-target'));
+$('task-screenshots').addEventListener('drop',e=>{e.preventDefault();$('task-screenshots').classList.remove('drop-target');addShots(e.dataTransfer?.files??[]);});
+$('task-screenshot-list').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.shotRemove){const id=b.dataset.shotRemove,name=draftShots.find(s=>s.id===id)?.name;if(!name)return;draftShots=draftShots.filter(s=>s.id!==id);orphanShots.add(id);renderShots();shotStatus(`${name} removed. Save the task to confirm.`);$('add-screenshot').focus();return;}
+  if(b.dataset.shotView){const s=draftShots.find(s=>s.id===b.dataset.shotView);if(!s)return;try{$('screenshot-viewer-image').src=await loadShot(s.id);}catch(err){shotStatus(err.message||'Screenshot unavailable.');return;}$('screenshot-viewer-image').alt=s.name;$('screenshot-viewer-name').textContent=s.name;$('screenshot-viewer').showModal();}
+});
+$('close-screenshot-viewer').onclick=()=>$('screenshot-viewer').close();
+$('screenshot-viewer').addEventListener('click',e=>{if(e.target===$('screenshot-viewer'))$('screenshot-viewer').close();});
+// Tasks from a screenshot: the text is read on this device, turned into drafts, and nothing is
+// created until the owner reviews and confirms them.
+let importFile=null,importDrafts=[],importToken=0,importReading=false;
+function importStatus(text){$('screenshot-import-status').textContent=text;}
+function renderImportDrafts(){
+  const list=$('screenshot-import-list');list.replaceChildren();
+  importDrafts.forEach((d,i)=>{
+    // Built with DOM properties, never HTML, because recognized text is untrusted.
+    const li=document.createElement('li');li.className='import-row'+(d.selected?'':' skipped');
+    const check=document.createElement('input');check.type='checkbox';check.checked=d.selected;check.dataset.importIndex=i;check.setAttribute('aria-label','Create this task');
+    const title=document.createElement('input');title.type='text';title.maxLength=120;title.value=d.title;title.dataset.importTitle=i;title.setAttribute('aria-label','Task title');title.autocomplete='off';
+    const date=document.createElement('input');date.type='date';date.value=d.date;date.dataset.importDate=i;date.setAttribute('aria-label','Due date');
+    li.append(check,title,date);list.append(li);
+  });
+  const count=importDrafts.filter(d=>d.selected&&d.title.trim()).length;
+  $('create-screenshot-tasks').disabled=importReading||!count;
+  $('create-screenshot-tasks').textContent=count===1?'Create 1 task':`Create ${count} tasks`;
+  $('screenshot-import-review').hidden=!importDrafts.length;
+}
+function resetImport(){importToken++;importFile=null;importDrafts=[];importReading=false;$('screenshot-import-input').value='';$('screenshot-import-progress').hidden=true;importStatus('');renderImportDrafts();}
+function openImport(file){
+  if(!$('screenshot-import').open){
+    resetImport();
+    const project=$('screenshot-import-project');project.replaceChildren(...[...$('quick-task-project').options].map(o=>new Option(o.text,o.value)));project.value=$('quick-task-project').value;
+    $('screenshot-import').showModal();
+  }
+  if(file)readImport(file);else $('screenshot-import-pick').focus();
+}
+async function readImport(file){
+  const token=++importToken;importFile=file;importDrafts=[];importReading=true;renderImportDrafts();
+  $('screenshot-import-progress').hidden=false;$('screenshot-import-progress').value=0;importStatus('Reading the screenshot on this device…');
+  try{
+    const text=await readScreenshotText(file,{onProgress:p=>{if(token===importToken)$('screenshot-import-progress').value=p;}});
+    if(token!==importToken)return;
+    importDrafts=draftTasksFromText(text,now);
+    importStatus(importDrafts.length?`Found ${importDrafts.length} possible ${importDrafts.length===1?'task':'tasks'}.`:'No task text found. Try a sharper screenshot, or one with typed text.');
+  }catch(err){if(token!==importToken)return;importFile=null;importStatus(err?.message||'That screenshot could not be read.');}
+  finally{if(token===importToken){importReading=false;$('screenshot-import-progress').hidden=true;renderImportDrafts();}}
+}
+$('screenshot-import-open').onclick=()=>openImport();
+$('screenshot-import-pick').onclick=()=>$('screenshot-import-input').click();
+$('screenshot-import-input').onchange=e=>{const file=e.target.files?.[0];if(file)readImport(file);};
+$('close-screenshot-import').onclick=$('cancel-screenshot-import').onclick=()=>$('screenshot-import').close();
+$('screenshot-import').addEventListener('close',resetImport);
+$('screenshot-import').addEventListener('paste',e=>{const file=[...(e.clipboardData?.files??[])].find(f=>f.type.startsWith('image/'));if(file){e.preventDefault();readImport(file);}});
+$('screenshot-import-drop').addEventListener('dragover',e=>{e.preventDefault();$('screenshot-import-drop').classList.add('drop-target');});
+$('screenshot-import-drop').addEventListener('dragleave',()=>$('screenshot-import-drop').classList.remove('drop-target'));
+$('screenshot-import-drop').addEventListener('drop',e=>{e.preventDefault();$('screenshot-import-drop').classList.remove('drop-target');const file=[...(e.dataTransfer?.files??[])].find(f=>f.type.startsWith('image/'));if(file)readImport(file);});
+$('screenshot-import-list').addEventListener('input',e=>{
+  const t=e.target,i=Number(t.dataset.importIndex??t.dataset.importTitle??t.dataset.importDate);const d=importDrafts[i];if(!d)return;
+  if(t.dataset.importIndex!==undefined){d.selected=t.checked;t.closest('li').classList.toggle('skipped',!t.checked);}
+  else if(t.dataset.importTitle!==undefined)d.title=t.value.slice(0,120);
+  else d.date=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:'';
+  const count=importDrafts.filter(x=>x.selected&&x.title.trim()).length;
+  $('create-screenshot-tasks').disabled=importReading||!count;$('create-screenshot-tasks').textContent=count===1?'Create 1 task':`Create ${count} tasks`;
+});
+// With no dialog open, pasting an image anywhere outside a text field starts an import.
+document.addEventListener('paste',e=>{
+  if(document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,[contenteditable]'))return;
+  const file=[...(e.clipboardData?.files??[])].find(f=>f.type.startsWith('image/'));if(file){e.preventDefault();openImport(file);}
+});
+$('screenshot-import-form').onsubmit=async e=>{
+  e.preventDefault();if(importReading||cloudSaving)return;
+  const chosen=importDrafts.filter(d=>d.selected&&d.title.trim());if(!chosen.length)return;
+  if(tasks.length+chosen.length>500){importStatus(`That would pass the 500-task limit. Choose at most ${Math.max(0,500-tasks.length)}.`);return;}
+  const token=importToken;$('create-screenshot-tasks').disabled=true;
+  let ref=null;
+  if($('screenshot-import-attach').checked&&importFile){
+    importStatus('Saving the screenshot…');
+    try{const prepared=await prepareScreenshot(importFile,1);await shotStore.put(prepared.ref.id,prepared.dataUrl);orphanShots.add(prepared.ref.id);ref=prepared.ref;}
+    catch(err){if(token===importToken){importStatus((err?.message||'The screenshot could not be saved.')+' Clear "Attach the screenshot" to create the tasks without it.');renderImportDrafts();}return;}
+    if(token!==importToken){sweepShots();return;}
+  }
+  const project=$('screenshot-import-project').value;
+  const created=chosen.map(d=>({id:crypto.randomUUID(),title:d.title.trim().slice(0,120),project,owner:'human',date:d.date,time:'',status:'planned',notes:'',result:'',link:'',history:[],...(ref?{screenshots:[ref]}:{})}));
+  const saved=change(created.length===1?'1 task added from a screenshot':`${created.length} tasks added from a screenshot`,list=>[...list,...created.map(t=>event(t,'Created from a screenshot'))]);
+  if(saved instanceof Promise?await saved:saved){if(token===importToken)$('screenshot-import').close();}
+  else if(token===importToken){importStatus('The tasks were not saved. Try again.');renderImportDrafts();}
+};
+
 for(const id of ['task-title','task-link'])$(id).oninput=()=>$(id).setCustomValidity('');
 $('delete-task').onclick=()=>{change('Task deleted',list=>list.filter(t=>t.id!==editing));$('task-dialog').close();};
 $('today').onclick=()=>{cursor=new Date(now);selected=dayKey(now);render();};

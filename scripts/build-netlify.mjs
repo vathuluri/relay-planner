@@ -1,4 +1,5 @@
 import {accountGate} from './account-shell.mjs';
+import {PAGE_CSP,OCR_WORKER_CSP} from './ocr-assets.mjs';
 import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -11,7 +12,9 @@ html=html.replace('<section class="page-heading">','<p id="agent-sync-warning" c
 html=html.replace('<script type="module" src="app.js"></script>','</div><script type="module" src="account.js"></script>');
 html=html.replaceAll('Studio workspace','Your workspace').replaceAll('Product launch','Work').replaceAll('Engineering','Projects').replaceAll('Content studio','Personal').replaceAll('Demo workspace','Your workspace').replaceAll('Interactive demo','Personal schedule').replaceAll('Synthetic demo · Saved in this browser · Agents are simulated','Private saved schedule · Agents are labels; no agent is started').replaceAll('Demo only. Changes stay in this browser; no agent is started.','Changes save to your account. No agent is started.');
 
-await writeFile('dist/_headers',"/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'\n/\n  Cache-Control: no-store\n/index.html\n  Cache-Control: no-store\n/account.js\n  Cache-Control: no-store\n");
+// Netlify combines every rule that matches a path, so the page policy is set on the pages only:
+// a policy on /* would also apply to the recognition worker and block its WebAssembly.
+await writeFile('dist/_headers',`/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n/\n  Content-Security-Policy: ${PAGE_CSP}\n  Cache-Control: no-store\n/index.html\n  Content-Security-Policy: ${PAGE_CSP}\n  Cache-Control: no-store\n/account.js\n  Cache-Control: no-store\n/ocr/worker.min.js\n  Content-Security-Policy: ${OCR_WORKER_CSP}\n/ocr/*\n  Cache-Control: public, max-age=86400\n`);
 await build({entryPoints:['public/account.js'],bundle:true,format:'esm',outfile:'dist/account.js',minify:true});
 const bundle=await readFile('dist/account.js');
 const fingerprint=createHash('sha256').update(bundle).digest('hex').slice(0,16);
