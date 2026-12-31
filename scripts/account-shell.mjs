@@ -9,7 +9,20 @@ export const accountGate=`
   <label>Password<input id="account-password" type="password" autocomplete="current-password" minlength="8" required></label>
   <button class="button primary" id="account-submit">Sign in</button>
  </form>
- <div class="account-actions"><button id="account-switch" class="text-button">Create an account</button><button id="account-recover" class="text-button">Forgot password?</button></div>
+ <div id="account-actions" class="account-actions"><button id="account-switch" class="text-button">Create an account</button><button id="account-recover" class="text-button">Forgot password?</button></div>
+ <button type="button" class="button" id="qr-sign-in-start">Sign in with your phone</button>
+ <section id="qr-sign-in-panel" hidden aria-label="Phone sign-in">
+  <canvas id="qr-sign-in-canvas" aria-label="Scan this sign-in request with your phone"></canvas>
+  <strong id="qr-sign-in-code"></strong>
+  <p id="qr-sign-in-status" role="status" aria-live="polite"></p>
+  <div id="qr-sign-in-confirm" hidden>
+   <label class="unlock-check"><input type="checkbox" id="qr-sign-in-match">I requested this sign-in and the code matches my computer</label>
+   <button type="button" class="button primary" id="qr-sign-in-approve" disabled>Approve browser sign-in</button>
+   <button type="button" class="button" id="qr-sign-in-reject">Reject</button>
+  </div>
+  <button type="button" class="text-button" id="qr-sign-in-cancel">Cancel</button>
+  <a href="/" class="text-button">Back to Relay</a>
+ </section>
  <section id="vault-gate" hidden>
   <button type="button" class="text-button" id="vault-logout">Sign out</button>
   <h2 id="vault-title" hidden>Unlock your schedule</h2>

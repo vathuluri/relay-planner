@@ -6,6 +6,8 @@ Employees plan work, record what they actually did, and submit weekly timesheets
 
 ## Current implementation
 
+Phone sign-in adds a five-minute QR request approved explicitly from an existing signed-in phone. The computer receives an HttpOnly session for at most one hour, then uses the existing encrypted-vault unlock. Password login remains available; no phone login tokens or vault keys are transferred by QR sign-in. See [phone sign-in security and acceptance limits](docs/phone-sign-in.md).
+
 The iPhone/Android implementation in [mobile/](mobile/README.md) uses native screens, native account access and a wire-compatible encrypted vault adapter. It has no WebView. Native signing, hardware security verification and device acceptance remain release gates; this is not yet a device-verified mobile release.
 
 The Tasks view provides Inbox, Today (including overdue tasks), Upcoming, Agent queue and Completed lists. Quick capture supports a project, optional due date and owner; existing task details provide notes and links. Owners can complete or reopen their own tasks. Imported agent receipts remain separate. Agent queue is planning and handoff only: assigning a task does not dispatch an agent or give a reporting connection permission to read the schedule.
