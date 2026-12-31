@@ -21,6 +21,7 @@
     "@netlify/blobs": "^11.1.7",
     "@netlify/identity": "^2.0.0",
     "@tesseract.js-data/eng": "1.0.0",
+    "jsqr": "1.4.0",
     "qrcode": "1.5.4",
     "tesseract.js": "7.0.0"
   }

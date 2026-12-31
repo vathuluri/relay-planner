@@ -11,6 +11,7 @@ export const accountGate=`
  </form>
  <div id="account-actions" class="account-actions"><button id="account-switch" class="text-button">Create an account</button><button id="account-recover" class="text-button">Forgot password?</button></div>
  <button type="button" class="button" id="qr-sign-in-start">Sign in with your phone</button>
+ <button type="button" class="text-button qr-scan-phone" data-open-relay-scanner>Scan a computer’s QR code</button>
  <section id="qr-sign-in-panel" hidden aria-label="Phone sign-in">
   <canvas id="qr-sign-in-canvas" aria-label="Scan this sign-in request with your phone"></canvas>
   <strong id="qr-sign-in-code"></strong>

@@ -1,0 +1,13 @@
+# On-device Relay QR scanner
+
+The web account app offers **Scan QR** beside New task, plus **Scan a computer’s QR code** on the phone-sized sign-in screen. It opens a camera dialog only after a tap. The browser asks for camera permission; Relay does not grant that permission automatically.
+
+The scanner requests video only, preferring the rear camera. It uses an inline, muted video for iPhone Safari and a pinned jsQR 1.4.0 decoder served from Relay. It does not depend on Safari supporting BarcodeDetector. The separate decoder module loads when scanning is requested, not on every sign-in. No CDN, remote vision API, media recording, image upload or photo-library access is used. Frames are scaled to a maximum 720-pixel edge and decoded about five times a second; the working pixel array is cleared after decoding. Frames are not saved. This is not a guarantee of forensic erasure from operating-system memory.
+
+Every track is stopped and the video source/canvas released on close, Escape, backgrounding, page exit, decoding errors, successful scan or a 90-second timeout. If camera permission resolves after cancellation, the late stream is stopped without attaching it. Camera denial offers retry and the existing iPhone Camera alternative; capture never restarts automatically. Scanning is held while a task is unsaved or being edited.
+
+Only an exact HTTPS sign-in request for the current Relay origin is accepted: root path, no query, no credentials, and a 64-character lowercase hexadecimal request locator. Other QR types, external websites, recovery links and malformed content are not followed. A valid scan stops capture before opening the existing sign-in approval page. Scanning itself never approves, redeems a session or transfers vault keys. The existing phone consent, code comparison, computer account confirmation and separate vault unlock still apply.
+
+The Permissions-Policy changes camera from denied to **self only**, since browser camera access cannot work under camera=(). Microphone and geolocation remain denied. Camera images are processed in browser memory; enabling camera permission does not change vault encryption, ciphertext formats or account authorization. CSP remains self-hosted and unchanged.
+
+Automated checks cover URL validation, a real QR decoded by jsQR, camera constraints, frame bounds/clearing, lifecycle cleanup, late permission resolution, invalid codes and unsaved-task handling. A phone-sized HTTPS browser test feeds synthetic canvas video, loads the real lazy decoder, and verifies track shutdown before navigation and no frame uploads. It never opens a physical camera. Actual iPhone Safari camera permission, focus and optical scan quality require a user-device test.

@@ -14,7 +14,7 @@
     X-Frame-Options = "DENY"
     # Content-Security-Policy is set per path in dist/_headers (scripts/build-netlify.mjs): the page
     # policy on the pages, and a separate one for the screenshot-reading worker.
-    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
 [[headers]]
   for = "/index.html"
   [headers.values]

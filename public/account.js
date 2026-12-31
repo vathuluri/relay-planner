@@ -1,3 +1,4 @@
+import {wireQrScanner} from './qr-scanner.js';
 import {wirePhoneSignIn,phoneSessionUser,endPhoneSession,hasPhoneSession,revokePhoneSessions,clearPhoneBrowser} from './phone-sign-in.js';
 import {showSyncWarning} from './sync-health.js';
 import {wireDeviceApprovals} from './device-approval.js';
@@ -30,5 +31,6 @@ $('revoke-reporting').onclick=async()=>{try{const r=await authenticatedFetch('/.
 
 onAuthChange((event,user)=>{if(event==='recovery')recovery=true;if((event==='logout'||(user&&globalThis.relayAccountId&&user.id!==globalThis.relayAccountId))&&globalThis.relaySession){delete globalThis.relaySession;location.replace('/');}});
 $('qr-revoke-sessions').onclick=async()=>{const button=$('qr-revoke-sessions');button.disabled=true;try{await revokePhoneSessions();$('qr-account-status').textContent='QR browsers signed out. This phone stays signed in.';}catch(err){$('qr-account-status').textContent=err.message;}finally{button.disabled=false;}};
+wireQrScanner();
 const phoneSignIn=wirePhoneSignIn({getIdentityUser:identityUser});
 try{await handleAuthCallback();if(recovery){mode='reset';controls();say('Choose a new password.');}else await enter();}catch{say('Could not load or decrypt your schedule. Nothing was overwritten. Refresh and unlock again.');}
