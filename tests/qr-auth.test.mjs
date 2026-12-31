@@ -32,6 +32,7 @@ test('QR locator grants no login; explicit native account approval and initiatin
  const r=await f.call({action:'redeem',id:s.id,code:s.code},s.cookie);assert.equal(r.status,200);assert.equal((await r.json()).status,'signed-in');
  const session=f.cookies(r);assert.ok(session.startsWith(SESSION_COOKIE+'='));
  const verified=await qrSessionUser(f.request(null,session),{store:f.store,getLiveUser:f.deps.getLiveUser,now:f.deps.now});assert.equal(verified.id,'alice');
+ assert.equal(await qrSessionUser(new Request('https://another-deploy.example',{headers:{cookie:session}}),{store:f.store,getLiveUser:f.deps.getLiveUser,now:f.deps.now}),null);
  assert.equal((await f.call({action:'poll',id:s.id},s.cookie)).status,410);
  assert.equal((await f.call({action:'approve',id:s.id,code:s.code})).status,401);
  const serialized=JSON.stringify([...f.rows]);assert.ok(!serialized.includes(s.cookie.split('=')[1]));assert.ok(!serialized.includes(session.split('=')[1]));

@@ -24,7 +24,7 @@ const epoch=async(store,id)=>(await read(store,epochKey(id)))?.data?.value??null
 export async function qrSessionUser(req,{store,getLiveUser,now=()=>Date.now()}){
  const secret=readCookie(req,SESSION_COOKIE);if(!secret)return null;
  const saved=(await read(store,'sessions/'+hash(secret)))?.data;
- if(!saved||!Number.isFinite(saved.expiresAt)||saved.expiresAt<=now()||!nativeAccount(saved.account))return null;
+ if(!saved||saved.origin!==new URL(req.url).origin||!Number.isFinite(saved.expiresAt)||saved.expiresAt<=now()||!nativeAccount(saved.account))return null;
  if(saved.epoch!==await epoch(store,saved.account.id))return null;
  let live;try{live=await getLiveUser(saved.account.id);}catch{return null;}
  if(!nativeAccount(live)||live.id!==saved.account.id||live.updatedAt!==saved.account.updatedAt)return null;
@@ -49,7 +49,7 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
     if(id!==null){
      if(!ID.test(id))return reply({error:'Request unavailable.'},410);
      const row=(await read(store,'requests/'+id))?.data;
-     if(!row||row.expiresAt<=now()||row.status!=='pending')return reply({error:'Request unavailable or expired.'},410);
+     if(!row||row.origin!==new URL(req.url).origin||row.expiresAt<=now()||row.status!=='pending')return reply({error:'Request unavailable or expired.'},410);
      // Public locator reveals only confirmation context, never an account or redemption proof.
      return reply({code:row.code,expiresAt:row.expiresAt});
     }
@@ -76,7 +76,7 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
      if(old&&matchesProof(previous,old.data?.proof)&&old.data.status==='pending')await store.setJSON('requests/'+body.id,{...old.data,status:'cancelled'},{onlyIfMatch:old.etag});
     }
     const id=token(),proof=token(),expiresAt=now()+REQUEST_TTL,code=String(randomInt(1_000_000)).padStart(6,'0');
-    const written=await store.setJSON('requests/'+id,{proof:hash(proof),expiresAt,code,status:'pending'},{onlyIfNew:true});
+    const written=await store.setJSON('requests/'+id,{origin:new URL(req.url).origin,proof:hash(proof),expiresAt,code,status:'pending'},{onlyIfNew:true});
     if(!written.modified)return reply({error:'Try again.'},409);
     return reply({id,code,expiresAt,url:new URL('/#phone-sign-in='+id,req.url).href},200,[cookie(REQUEST_COOKIE,proof,REQUEST_TTL/1000)]);
    }
@@ -95,7 +95,7 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
    }
    if(!['approve','reject','poll','redeem','cancel'].includes(body.action)||!ID.test(body.id??''))return reply({error:'Invalid request.'},400);
    const key='requests/'+body.id,saved=await read(store,key),row=saved?.data;
-   if(!row||row.expiresAt<=now())return reply({error:'Request expired. Start again.'},410);
+   if(!row||row.origin!==new URL(req.url).origin||row.expiresAt<=now())return reply({error:'Request expired. Start again.'},410);
    if(body.action==='approve'||body.action==='reject'){
     const user=await getNativeUser();if(!identityUser(user))return reply({error:'Sign in on your phone with your existing account first.'},401);
     if(row.status!=='pending')return reply({error:'Request is no longer pending.'},409);
@@ -127,7 +127,7 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
    if(!consumed.modified)return reply({error:'Request already used.'},409);
    const secret=token(),expiresAt=now()+SESSION_TTL;
    // Consume first. A failed write/response requires starting again, never replaying a grant.
-   const created=await store.setJSON('sessions/'+hash(secret),{account:row.account,epoch:row.epoch,expiresAt},{onlyIfNew:true});
+   const created=await store.setJSON('sessions/'+hash(secret),{origin:row.origin,account:row.account,epoch:row.epoch,expiresAt},{onlyIfNew:true});
    if(!created.modified)throw Error();
    return reply({status:'signed-in',expiresAt},200,[cookie(SESSION_COOKIE,secret,SESSION_TTL/1000),cookie(REQUEST_COOKIE,'',0)]);
   }catch{return reply({error:'Phone sign-in unavailable. Try again or use your password.'},503);}
