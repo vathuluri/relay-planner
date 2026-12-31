@@ -39,11 +39,13 @@ test('cancel waits for an in-flight redemption, then revokes its browser session
   wirePhoneSignIn({getIdentityUser:async()=>null,renderQR:async()=>{},api:async body=>{
    order.push(body.action);
    if(body.action==='start')return {id:'a'.repeat(64),code:'123456',expiresAt:Date.now()+300000,url:'https://relay.example/#phone-sign-in='+'a'.repeat(64)};
-   if(body.action==='poll'){entered();await pending;return {status:'signed-in'};}
+   if(body.action==='poll')return {status:'approved',account:{label:'synthetic@example.invalid'}};
+   if(body.action==='redeem'){entered();await pending;return {status:'signed-in'};}
    if(body.action==='cancel')throw Error('redemption won');return {ok:true};
   }});
-  const starting=doc.getElementById('qr-sign-in-start').onclick();await started;
+  await doc.getElementById('qr-sign-in-start').onclick();
+  const starting=doc.getElementById('qr-computer-continue').onclick();await started;
   const cancel=doc.getElementById('qr-sign-in-cancel').onclick();await new Promise(r=>setImmediate(r));assert.ok(!order.includes('logout'));
-  finish();await Promise.all([starting,cancel]);assert.deepEqual(order,['start','poll','cancel','logout']);
+  finish();await Promise.all([starting,cancel]);assert.deepEqual(order,['start','poll','redeem','cancel','logout']);
  });
 });

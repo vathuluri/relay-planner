@@ -16,6 +16,8 @@ export async function phoneSessionUser(){
  return user;
 }
 export const endPhoneSession=()=>phoneSignInApi({action:'logout'});
+export const clearPhoneBrowser=()=>phoneSignInApi({action:'clear'});
+export const revokePhoneSessions=()=>phoneSignInApi({action:'revoke'});
 
 export function wirePhoneSignIn({getIdentityUser,api=phoneSignInApi,renderQR=QRCode.toCanvas}){
  const $=id=>document.getElementById(id),panel=$('qr-sign-in-panel'),message=$('qr-sign-in-status');
@@ -35,7 +37,7 @@ export function wirePhoneSignIn({getIdentityUser,api=phoneSignInApi,renderQR=QRC
   finally{$('qr-sign-in-start').disabled=false;}
  };
  $('qr-sign-in-start').onclick=async()=>{
-  stop();const current=generation;$('qr-sign-in-start').disabled=true;panel.hidden=false;$('qr-sign-in-canvas').hidden=false;$('qr-sign-in-confirm').hidden=true;say('Preparing your code…');
+  stop();const current=generation;$('qr-sign-in-start').disabled=true;panel.hidden=false;$('qr-sign-in-canvas').hidden=false;$('qr-sign-in-confirm').hidden=true;$('qr-computer-confirm').hidden=true;say('Preparing your code…');
   try{
    const next=await api({action:'start',...(request?{id:request.id}:{})});request=next;
    if(current!==generation){await api({action:'cancel',id:next.id});return;}
@@ -47,7 +49,17 @@ export function wirePhoneSignIn({getIdentityUser,api=phoneSignInApi,renderQR=QRC
     const seconds=Math.ceil((next.expiresAt-Date.now())/1000);
     if(seconds<=0){await cancel();say('Code expired. Request a new code.');return;}
     say(`Scan with your signed-in phone. Compare code ${next.code} before approving. Expires in ${Math.ceil(seconds/60)} min. This computer stays signed in for at most one hour.`);
-    try{inFlight=api({action:'poll',id:next.id});const result=await inFlight;if(current!==generation)return;if(result.status==='signed-in'){stop();request=null;location.reload();return;}timer=setTimeout(poll,4000);}catch(err){stop();$('qr-sign-in-start').disabled=false;say(err.message);}
+    try{
+     inFlight=api({action:'poll',id:next.id});const result=await inFlight;if(current!==generation)return;
+     if(result.status==='approved'){
+      $('qr-sign-in-canvas').hidden=true;$('qr-computer-confirm').hidden=false;
+      const button=$('qr-computer-continue');button.textContent='Continue as '+result.account.label;button.disabled=false;
+      say('Your phone approved '+result.account.label+'. Continue only if this is your account; otherwise cancel. Unlocking encrypted data is a separate step.');
+      button.onclick=async()=>{if(button.disabled||current!==generation)return;button.disabled=true;try{inFlight=api({action:'redeem',id:next.id,code:next.code});const redeemed=await inFlight;if(current!==generation)return;if(redeemed.status!=='signed-in')throw Error('Sign-in incomplete.');stop();request=null;location.reload();}catch(err){say(err.message);$('qr-sign-in-start').disabled=false;}};
+      return;
+     }
+     timer=setTimeout(poll,4000);
+    }catch(err){stop();$('qr-sign-in-start').disabled=false;say(err.message);}
    };
    await poll();
   }catch(err){stop();$('qr-sign-in-start').disabled=false;say(err.message||'Could not create a sign-in code.');}

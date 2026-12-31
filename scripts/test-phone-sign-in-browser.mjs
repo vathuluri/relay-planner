@@ -48,7 +48,11 @@ try{
  assert.equal(await approval.locator('#qr-sign-in-code').textContent(),await page.locator('#qr-sign-in-code').textContent());
  assert.equal(await approval.getByRole('button',{name:'Approve browser sign-in'}).isDisabled(),true);
  await approval.getByRole('checkbox',{name:'I requested this sign-in and the code matches my computer'}).check();
- await approval.getByRole('button',{name:'Approve browser sign-in'}).click();await page.getByText('QR session: synthetic-account',{exact:true}).waitFor({timeout:15000});
+ await approval.getByRole('button',{name:'Approve browser sign-in'}).click();
+ await page.getByRole('button',{name:'Continue as synthetic@example.invalid'}).waitFor({timeout:15000});
+ assert.equal((await desktop.cookies()).some(c=>c.name==='__Host-relay-qr-session'),false);
+ await page.getByRole('button',{name:'Continue as synthetic@example.invalid'}).click();
+ await page.getByText('QR session: synthetic-account',{exact:true}).waitFor({timeout:15000});
  const session=(await desktop.cookies()).find(c=>c.name==='__Host-relay-qr-session');assert.ok(session?.httpOnly&&session.secure&&session.sameSite==='Strict');
  assert.ok(!(await page.evaluate(()=>document.cookie)).includes('__Host-relay-qr-session'));
  const response=await page.evaluate(async()=>{const r=await fetch('/api/phone-sign-in',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});return r.status;});assert.equal(response,200);

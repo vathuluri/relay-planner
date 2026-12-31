@@ -4,7 +4,7 @@ import {createQrAuthHandler,qrSessionUser,REQUEST_COOKIE,SESSION_COOKIE,REQUEST_
 import {createRelayUserResolver} from '../server/relay-identity.mjs';
 
 function fixture(){
- const rows=new Map();let version=0,time=1_000_000,user=null,live={id:'alice',confirmedAt:'confirmed',updatedAt:'v1'};
+ const rows=new Map();let version=0,time=1_000_000,user=null,live={id:'alice',email:'alice@example.invalid',confirmedAt:'confirmed',updatedAt:'v1'};
  const store={async getWithMetadata(key){return structuredClone(rows.get(key)??null);},async setJSON(key,data,condition={}){
   const current=rows.get(key);if(condition.onlyIfNew&&current||condition.onlyIfMatch&&current?.etag!==condition.onlyIfMatch)return {modified:false};
   rows.set(key,{data:structuredClone(data),etag:String(++version)});return {modified:true};
@@ -27,7 +27,9 @@ test('QR locator grants no login; explicit native account approval and initiatin
  assert.equal((await f.call({action:'approve',id:s.id,code:'wrong'})).status,400);
  assert.equal((await f.call({action:'approve',id:s.id,code:s.code})).status,200);
  f.user(null);
- const r=await f.call({action:'poll',id:s.id},s.cookie);assert.equal(r.status,200);assert.equal((await r.json()).status,'signed-in');
+ const approval=await f.call({action:'poll',id:s.id},s.cookie);assert.equal((await approval.json()).account.label,'alice@example.invalid');assert.equal(approval.headers.getSetCookie().length,0);
+ assert.equal((await f.call({action:'redeem',id:s.id},s.cookie)).status,400);
+ const r=await f.call({action:'redeem',id:s.id,code:s.code},s.cookie);assert.equal(r.status,200);assert.equal((await r.json()).status,'signed-in');
  const session=f.cookies(r);assert.ok(session.startsWith(SESSION_COOKIE+'='));
  const verified=await qrSessionUser(f.request(null,session),{store:f.store,getLiveUser:f.deps.getLiveUser,now:f.deps.now});assert.equal(verified.id,'alice');
  assert.equal((await f.call({action:'poll',id:s.id},s.cookie)).status,410);
@@ -42,7 +44,7 @@ test('approval and redemption races are single-use; wrong or duplicate browser c
  const approvals=await Promise.all([1,2].map(()=>f.call({action:'approve',id:s.id,code:s.code})));assert.deepEqual(approvals.map(r=>r.status).sort(),[200,409]);
  f.user(null);
  assert.equal((await f.call({action:'poll',id:s.id},s.cookie+'; '+s.cookie)).status,403);
- const results=await Promise.all([1,2].map(()=>f.call({action:'poll',id:s.id},s.cookie)));assert.equal(results.filter(r=>r.status===200).length,1);
+ const results=await Promise.all([1,2].map(()=>f.call({action:'redeem',id:s.id,code:s.code},s.cookie)));assert.equal(results.filter(r=>r.status===200).length,1);
  assert.equal([...f.rows.keys()].filter(k=>k.startsWith('sessions/')).length,1);
 });
 
@@ -57,13 +59,14 @@ test('expiry, cancellation and rejection never create a session',async()=>{
 });
 
 test('account changes, deletion, sign-out and absolute session expiry revoke QR authorization',async()=>{
- for(const reason of ['change','delete','logout','phone-logout','expire']){
+ for(const reason of ['change','delete','logout','phone-logout','revoke','expire']){
   const f=fixture(),s=await f.start();f.user(f.native());await f.call({action:'approve',id:s.id,code:s.code});f.user(null);
-  const r=await f.call({action:'poll',id:s.id},s.cookie),cookie=f.cookies(r);
+  const r=await f.call({action:'redeem',id:s.id,code:s.code},s.cookie),cookie=f.cookies(r);
   if(reason==='change')f.live({...f.native(),updatedAt:'v2'});
   if(reason==='delete')f.live(null);
   if(reason==='logout')await f.call({action:'logout'},cookie);
   if(reason==='phone-logout'){f.user(f.native());await f.call({action:'logout'});f.user(null);}
+  if(reason==='revoke'){assert.equal((await f.call({action:'revoke'},cookie)).status,401);f.user(f.native());await f.call({action:'revoke'});f.user(null);}
   if(reason==='expire')f.advance(SESSION_TTL+1);
   assert.equal(await qrSessionUser(f.request(null,cookie),{store:f.store,getLiveUser:f.deps.getLiveUser,now:f.deps.now}),null,reason);
  }
@@ -98,4 +101,18 @@ test('account revalidation and storage failures fail closed without issuing a se
  assert.equal([...f.rows.keys()].filter(k=>k.startsWith('sessions/')).length,0);
  const unavailable=createQrAuthHandler({...f.deps,getStore:()=>{throw Error('private backend details');}});
  const result=await unavailable(f.request({action:'start'}));assert.equal(result.status,503);assert.ok(!(await result.text()).includes('private backend'));
+});
+
+test('password sign-in cannot leave an older QR session as a dormant fallback',async()=>{
+ const f=fixture(),s=await f.start();f.user(f.native());await f.call({action:'approve',id:s.id,code:s.code});
+ assert.equal((await f.call({action:'redeem',id:s.id,code:s.code},s.cookie)).status,409);
+ f.user(null);const r=await f.call({action:'redeem',id:s.id,code:s.code},s.cookie),cookie=f.cookies(r);
+ f.user(f.native());assert.equal((await f.call({action:'clear'},cookie)).status,200);f.user(null);
+ assert.equal(await qrSessionUser(f.request(null,cookie),{store:f.store,getLiveUser:f.deps.getLiveUser,now:f.deps.now}),null);
+});
+
+test('verified Identity claims may be minimal; live account confirmation remains mandatory',async()=>{
+ const f=fixture(),s=await f.start();f.user({id:'alice'});
+ f.live({...f.native(),confirmedAt:''});assert.equal((await f.call({action:'approve',id:s.id,code:s.code})).status,403);
+ f.live({...f.native(),confirmedAt:'confirmed'});assert.equal((await f.call({action:'approve',id:s.id,code:s.code})).status,200);
 });

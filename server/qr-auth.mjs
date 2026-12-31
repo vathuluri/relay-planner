@@ -1,10 +1,11 @@
-import {randomBytes, randomInt, createHash} from 'node:crypto';
+import {randomBytes, randomInt, createHash,timingSafeEqual} from 'node:crypto';
 
 export const REQUEST_TTL=5*60_000, SESSION_TTL=60*60_000;
 export const REQUEST_COOKIE='__Host-relay-qr-request', SESSION_COOKIE='__Host-relay-qr-session';
 const ID=/^[a-f0-9]{64}$/;
 const token=()=>randomBytes(32).toString('hex');
 const hash=value=>createHash('sha256').update(value).digest('hex');
+const matchesProof=(secret,digest)=>ID.test(digest??'')&&timingSafeEqual(Buffer.from(hash(secret),'hex'),Buffer.from(digest,'hex'));
 const headers={'Cache-Control':'private, no-store','Vary':'Cookie, Authorization','X-Content-Type-Options':'nosniff'};
 const reply=(data,status=200,cookies=[])=>{const h=new Headers(headers);for(const c of cookies)h.append('Set-Cookie',c);return Response.json(data,{status,headers:h});};
 const cookie=(name,value,seconds)=>`${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
@@ -12,7 +13,8 @@ export function readCookie(req,name){
  const values=(req.headers.get('cookie')??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(name+'=')).map(s=>s.slice(name.length+1));
  return values.length===1&&ID.test(values[0])?values[0]:null;
 }
-const nativeAccount=user=>typeof user?.id==='string'&&user.id.length>0&&user.id.length<=200&&typeof user.confirmedAt==='string'&&user.confirmedAt.length>0&&typeof user.updatedAt==='string'&&user.updatedAt.length>0;
+const identityUser=user=>typeof user?.id==='string'&&user.id.length>0&&user.id.length<=200;
+const nativeAccount=user=>identityUser(user)&&typeof user.confirmedAt==='string'&&user.confirmedAt.length>0&&typeof user.updatedAt==='string'&&user.updatedAt.length>0;
 const epochKey=id=>'epochs/'+encodeURIComponent(id);
 const read=async(store,key)=>(await store.getWithMetadata(key,{type:'json',consistency:'strong'}));
 const epoch=async(store,id)=>(await read(store,epochKey(id)))?.data?.value??null;
@@ -71,44 +73,56 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
     // Only one pending request per initiating browser. Cancel the previous locator if supplied.
     if(previous&&ID.test(body.id??'')){
      const old=await read(store,'requests/'+body.id);
-     if(old?.data?.proof===hash(previous)&&old.data.status==='pending')await store.setJSON('requests/'+body.id,{...old.data,status:'cancelled'},{onlyIfMatch:old.etag});
+     if(old&&matchesProof(previous,old.data?.proof)&&old.data.status==='pending')await store.setJSON('requests/'+body.id,{...old.data,status:'cancelled'},{onlyIfMatch:old.etag});
     }
     const id=token(),proof=token(),expiresAt=now()+REQUEST_TTL,code=String(randomInt(1_000_000)).padStart(6,'0');
     const written=await store.setJSON('requests/'+id,{proof:hash(proof),expiresAt,code,status:'pending'},{onlyIfNew:true});
     if(!written.modified)return reply({error:'Try again.'},409);
     return reply({id,code,expiresAt,url:new URL('/#phone-sign-in='+id,req.url).href},200,[cookie(REQUEST_COOKIE,proof,REQUEST_TTL/1000)]);
    }
-   if(body.action==='logout'){
-    const secret=readCookie(req,SESSION_COOKIE);if(secret)await store.delete('sessions/'+hash(secret));
-    // Signing out of the approving account also revokes its QR browser sessions.
-    const user=await getNativeUser();if(user?.id)await store.setJSON(epochKey(user.id),{value:token()});
+   if(body.action==='clear'){
+    const secret=readCookie(req,SESSION_COOKIE);
+    if(secret)await store.delete('sessions/'+hash(secret));
     return reply({ok:true},200,[cookie(SESSION_COOKIE,'',0),cookie(REQUEST_COOKIE,'',0)]);
    }
-   if(!['approve','reject','poll','cancel'].includes(body.action)||!ID.test(body.id??''))return reply({error:'Invalid request.'},400);
+   if(body.action==='logout'||body.action==='revoke'){
+    const user=await getNativeUser();
+    if(body.action==='revoke'&&!user?.id)return reply({error:'Use your existing password sign-in to revoke other QR browsers.'},401);
+    const secret=readCookie(req,SESSION_COOKIE);if(secret)await store.delete('sessions/'+hash(secret));
+    // Signing out of the approving account also revokes its QR browser sessions.
+    if(user?.id)await store.setJSON(epochKey(user.id),{value:token()});
+    return reply({ok:true},200,[cookie(SESSION_COOKIE,'',0),cookie(REQUEST_COOKIE,'',0)]);
+   }
+   if(!['approve','reject','poll','redeem','cancel'].includes(body.action)||!ID.test(body.id??''))return reply({error:'Invalid request.'},400);
    const key='requests/'+body.id,saved=await read(store,key),row=saved?.data;
    if(!row||row.expiresAt<=now())return reply({error:'Request expired. Start again.'},410);
    if(body.action==='approve'||body.action==='reject'){
-    const user=await getNativeUser();if(!nativeAccount(user))return reply({error:'Sign in on your phone with your existing account first.'},401);
+    const user=await getNativeUser();if(!identityUser(user))return reply({error:'Sign in on your phone with your existing account first.'},401);
     if(row.status!=='pending')return reply({error:'Request is no longer pending.'},409);
     if(body.code!==row.code)return reply({error:'Confirmation code does not match.'},400);
     const live=await getLiveUser(user.id);
-    if(!nativeAccount(live)||live.id!==user.id)return reply({error:'Account unavailable.'},403);
+    if(!nativeAccount(live)||live.id!==user.id||typeof live.email!=='string'||!live.email||live.email.length>320)return reply({error:'Account unavailable.'},403);
     const next={...row,status:body.action==='approve'?'approved':'rejected'};
     if(body.action==='approve'){next.account={id:live.id,updatedAt:live.updatedAt,confirmedAt:live.confirmedAt};next.epoch=await epoch(store,live.id);}
     const changed=await store.setJSON(key,next,{onlyIfMatch:saved.etag});
     return changed.modified?reply({ok:true}):reply({error:'Request changed. Start again.'},409);
    }
    const proof=readCookie(req,REQUEST_COOKIE);
-   if(!proof||hash(proof)!==row.proof)return reply({error:'Use the browser that requested this code.'},403);
+   if(!proof||!matchesProof(proof,row.proof))return reply({error:'Use the browser that requested this code.'},403);
    if(body.action==='cancel'){
     if(row.status==='consumed')return reply({error:'Request already used.'},409);
     const changed=await store.setJSON(key,{...row,status:'cancelled'},{onlyIfMatch:saved.etag});
     return changed.modified?reply({ok:true},200,[cookie(REQUEST_COOKIE,'',0)]):reply({error:'Request changed.'},409);
    }
-   if(row.status==='pending')return reply({status:'pending'});
+   if(await getNativeUser())return reply({error:'This browser is already signed in. Cancel this QR request.'},409);
+   if(row.status==='pending')return body.action==='poll'?reply({status:'pending'}):reply({error:'Approval required.'},409);
    if(row.status!=='approved')return reply({error:'Request was cancelled, rejected or already used.'},410);
    const live=await getLiveUser(row.account.id);
    if(!nativeAccount(live)||live.updatedAt!==row.account.updatedAt||row.epoch!==await epoch(store,live.id))return reply({error:'Account changed. Start again.'},409);
+   if(body.action==='poll')return reply({status:'approved',account:{label:live.email??'Your Relay account'}});
+   // The requesting browser must also explicitly confirm the approving account.
+   // A copied public QR must not silently log a victim into somebody else's account.
+   if(body.code!==row.code)return reply({error:'Confirmation required.'},400);
    const consumed=await store.setJSON(key,{...row,status:'consumed'},{onlyIfMatch:saved.etag});
    if(!consumed.modified)return reply({error:'Request already used.'},409);
    const secret=token(),expiresAt=now()+SESSION_TTL;

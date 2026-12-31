@@ -15,6 +15,7 @@ export const accountGate=`
   <canvas id="qr-sign-in-canvas" aria-label="Scan this sign-in request with your phone"></canvas>
   <strong id="qr-sign-in-code"></strong>
   <p id="qr-sign-in-status" role="status" aria-live="polite"></p>
+  <div id="qr-computer-confirm" hidden><button type="button" class="button primary" id="qr-computer-continue">Continue sign-in</button></div>
   <div id="qr-sign-in-confirm" hidden>
    <label class="unlock-check"><input type="checkbox" id="qr-sign-in-match">I requested this sign-in and the code matches my computer</label>
    <button type="button" class="button primary" id="qr-sign-in-approve" disabled>Approve browser sign-in</button>
