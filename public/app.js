@@ -11,7 +11,7 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const projects=globalThis.relaySession?.projects??{launch:'Product launch',engineering:'Engineering',content:'Content studio'};
 const owners={human:'Human',code:'Code agent',research:'Research agent',writing:'Writing agent',automation:'Automation'};
-const statuses={planned:'Planned',working:'Working',review:'Needs review',done:'Done',attention:'Needs attention'};
+const statuses={planned:'Planned',working:'Working',review:'Recorded',done:'Done',attention:'Needs attention'};
 const storageKey='relay-planner-demo-v1';
 const now=new Date();now.setHours(12,0,0,0);
 let cursor=new Date(now),selected=dayKey(now),view=matchMedia('(max-width:760px)').matches?'day':'week',page='calendar',editing=null,undoState=null,toastTimer;
@@ -119,19 +119,17 @@ function renderCalendar(){
   }
 }
 function render(){
-  const pending=tasks.filter(t=>t.status==='review');
   $('planned-total').textContent=tasks.filter(t=>t.date).length;
   $('agent-total').textContent=tasks.filter(t=>t.owner!=='human').length;
-  $('pending-total').textContent=pending.length;$('review-count').textContent=pending.length;$('done-total').textContent=tasks.filter(t=>t.status==='done').length;
-  $('calendar-page').hidden=page!=='calendar';$('review-page').hidden=page!=='review';$('tasks-page').hidden=page!=='tasks';
-  $('heading').textContent=page==='calendar'?'Keep good work moving.':'Ready for your review.';
-  $('subtitle').textContent=page==='calendar'?'One calendar for your team, your agents, and what comes next.':'Review the outcome. Decide the next step.';
-  $('page-label').textContent=page==='calendar'?'Calendar':'Needs review';
+  $('done-total').textContent=tasks.filter(t=>t.status==='done').length;
+  $('calendar-page').hidden=page!=='calendar';$('tasks-page').hidden=page!=='tasks';
+  $('heading').textContent=page==='calendar'?'Keep good work moving.':'Make room for what’s next.';
+  $('subtitle').textContent=page==='calendar'?'One calendar for your team, your agents, and what comes next.':'Capture a thought. Make a plan. Choose who takes it forward.';
+  $('page-label').textContent=page==='calendar'?'Calendar':'Tasks';
   if(page==='tasks'){$('heading').textContent='Make room for what’s next.';$('subtitle').textContent='Capture a thought. Make a plan. Choose who takes it forward.';$('page-label').textContent='Tasks';}
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   const queued=taskListRows(tasks,'inbox',dayKey(now));$('queue-total').textContent=queued.length;$('unscheduled-count').textContent=queued.length;
   $('queue-list').innerHTML=queued.length?queued.map(t=>`<button class="queue-task" draggable="true" data-task="${esc(t.id)}"><span class="project-label"><i class="dot ${t.project==='engineering'?'violet':t.project==='content'?'green':'blue'}"></i>${projects[t.project]}</span><strong>${esc(t.title)}</strong><span class="task-owner"><span class="owner-mark">${t.owner==='human'?'◉':'⌘'}</span>${owners[t.owner]}</span></button>`).join(''):'<p class="empty">Everything has a place.</p>';
-  $('review-list').innerHTML=pending.length?pending.map(t=>`<article class="review-card"><div class="review-content"><span class="eyebrow">${projects[t.project]} · ${owners[t.owner]}</span><h3>${esc(t.title)}</h3><p>${esc(t.result||'Open the task to inspect its instructions and add the result to review.')}</p></div><div class="review-actions"><button class="button" data-task="${esc(t.id)}">Open task</button><button class="button" data-return="${esc(t.id)}">Request changes</button><button class="button primary" data-approve="${esc(t.id)}">Approve</button></div></article>`).join(''):'<div class="empty"><strong>You’re all caught up.</strong>No tasks are waiting for review.</div>';
   renderTaskList();renderCalendar();
 }
 function syncQuickDates(){const date=$('task-date').value,choices={today:dayKey(now),tomorrow:dayKey(addDays(now,1)),later:''};document.querySelectorAll('[data-quick-date]').forEach(b=>b.setAttribute('aria-pressed',String(date===choices[b.dataset.quickDate])));const custom=date&&!Object.values(choices).includes(date);$('task-custom-date').textContent=custom?dateLabel(parseDay(date),{month:'short',day:'numeric'}):'Choose date';$('task-custom-date').setAttribute('aria-pressed',String(!!custom));}
@@ -157,8 +155,7 @@ document.addEventListener('click',e=>{
   if(b.hasAttribute('data-add')){openTask(null,b.dataset.add);if(b.dataset.hour!==undefined){$('task-time').value=String(b.dataset.hour).padStart(2,'0')+':00';$('task-options').open=true;}return;}
   if(b.dataset.day){selected=b.dataset.day;cursor=parseDay(selected);view='day';render();return;}
   if(b.dataset.view){view=b.dataset.view;render();return;}
-  if(b.dataset.page){page=b.dataset.page;render();return;}
-  if(b.dataset.approve||b.dataset.return){const id=b.dataset.approve||b.dataset.return;const approve=!!b.dataset.approve;change(approve?'Task approved and completed':'Changes requested',list=>list.map(t=>t.id===id?event({...t,status:approve?'done':'planned'},approve?(globalThis.relaySession?'Reviewed locally; no external publication':'Approved in demo'):'Changes requested'):t));}
+  if(['tasks','calendar'].includes(b.dataset.page)){page=b.dataset.page;render();return;}
 });
 $('new-task').onclick=()=>openTask(null,page==='tasks'?'':selected);$('add-idea').onclick=()=>openTask(null,'');
 $('todo-search').oninput=renderTaskList;

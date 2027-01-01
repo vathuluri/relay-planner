@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 
-test('demo supports task creation, local saving, review, undo and calendar views',async()=>{
+test('demo supports task creation, local saving, completion, undo and calendar views',async()=>{
   const dom=new JSDOM(await readFile(new URL('../public/index.html',import.meta.url),'utf8'),{url:'https://demo.example/'});
   const {window}=dom;const document=window.document;
   Object.assign(globalThis,{document,localStorage:window.localStorage,matchMedia:()=>({matches:false}),confirm:()=>true});
@@ -43,15 +43,14 @@ test('demo supports task creation, local saving, review, undo and calendar views
     let saved=JSON.parse(localStorage.getItem('relay-planner-demo-v1'));
     const created=saved.find(t=>t.title==='Synthetic QA task');assert.ok(created);assert.equal(created.owner,'code');
     assert.equal(document.querySelector('#task-dialog').open,false);
-    click('[data-page="review"]');
-    assert.equal(document.querySelector('#review-page').hidden,false);
-    click(`[data-approve="${created.id}"]`);
+    assert.equal(document.querySelector('[data-page="review"]'),null);
+    assert.equal(document.querySelector('#review-page'),null);
+    click('[data-page="tasks"]');click('[data-task-filter="today"]');
+    click(`[data-todo-complete="${created.id}"]`);
     saved=JSON.parse(localStorage.getItem('relay-planner-demo-v1'));
     assert.equal(saved.find(t=>t.id===created.id).status,'done');
     click('#undo');
     assert.equal(JSON.parse(localStorage.getItem('relay-planner-demo-v1')).find(t=>t.id===created.id).status,'review');
-    click(`[data-return="${created.id}"]`);
-    assert.equal(JSON.parse(localStorage.getItem('relay-planner-demo-v1')).find(t=>t.id===created.id).status,'planned');
     click('[data-page="calendar"]');click('[data-view="month"]');
     assert.equal(document.querySelectorAll('.month-cell').length,42);
     click('.month-cell .day-number');

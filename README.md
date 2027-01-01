@@ -6,6 +6,8 @@ Employees plan work, record what they actually did, and submit weekly timesheets
 
 ## Current implementation
 
+Navigation provides Tasks and Calendar. The former Needs review queue, counter and approval controls have been removed; existing activity remains in Calendar. Legacy review statuses display as Recorded without rewriting stored receipts or marking work completed.
+
 Account and security controls open from the sidebar. Settings → Import data keeps the one-time Todoist migration out of the task toolbar; the toolbar retains a compact encrypted-sync indicator and refresh action. These are navigation changes only.
 
 **Scan QR** opens an on-device camera scanner in the web app. A locally served decoder reads only this Relay site's sign-in codes, then opens the existing approval flow. Camera frames are not saved or uploaded, and capture stops on close/backgrounding or after 90 seconds. See [scanner behavior and device-test limits](docs/qr-scanner.md).
@@ -33,9 +35,9 @@ Compact cards show time and a single-line title in smaller hourly rows. Expanded
 
 Imported activity cards support private display-title edits. The owner can rename a card for later review; its original result, agent and execution timestamps remain unchanged. The display title is stored inside the encrypted schedule, separately from the append-only encrypted receipt.
 
-Interactive browser-local calendar prototype: week/month views, phone agenda, task editing and rescheduling, unscheduled queue, human/agent assignments, simulated task review, undo and local saving. All sample content is synthetic.
+Interactive browser-local calendar prototype: week/month views, phone agenda, task editing and rescheduling, unscheduled queue, human/agent assignments, activity history, undo and local saving. All sample content is synthetic.
 
-Time entry, timers, timesheet submission, approvals and exports are **planned, not implemented**. The Netlify build adds personal account sign-in and cloud schedule storage; deployment verification is still pending. The original demo remains browser-local. The current review queue reviews task outcomes, not timesheets.
+Time entry, timers, timesheet submission, approvals and exports are **planned, not implemented**. The Netlify build adds personal account sign-in and cloud schedule storage; deployment verification is still pending. The original demo remains browser-local. Activity history records reported outcomes; it is not a timesheet approval workflow.
 
 ## Product workflow
 
