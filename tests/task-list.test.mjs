@@ -33,8 +33,11 @@ test('cloud inbox saves via session, completes tasks, preserves failed input and
   await import('../public/app.js?task-list-test');click('[data-page="tasks"]');
   document.querySelector('#quick-task-title').value='Synthetic private task';document.querySelector('#quick-task-owner').value='code';await submit();
   assert.equal(saved.length,1);assert.equal(saved[0].title,'Synthetic private task');assert.equal(saved[0].date,'');assert.equal(saved[0].status,'planned');assert.equal(document.querySelector('[data-task-filter="agents"]').getAttribute('aria-pressed'),'true');
+  assert.equal(document.querySelectorAll('#queue-list .queue-task').length,1);
   click('[data-todo-complete]');await new Promise(r=>setImmediate(r));assert.equal(saved[0].status,'done');click('[data-task-filter="completed"]');assert.equal(document.querySelectorAll('.todo-row').length,1);
+  assert.equal(document.querySelectorAll('#queue-list .queue-task').length,0);assert.equal(document.getElementById('queue-total').textContent,'0');assert.equal(document.getElementById('unscheduled-count').textContent,'0');
   click('[data-todo-complete]');await new Promise(r=>setImmediate(r));assert.equal(saved[0].status,'planned');
+  assert.equal(document.querySelectorAll('#queue-list .queue-task').length,1);assert.equal(document.getElementById('queue-total').textContent,'1');
   globalThis.relaySession.save=async()=>{throw Error('Synthetic save failure');};document.querySelector('#quick-task-title').value='Unsaved synthetic task';await submit();assert.equal(document.querySelector('#quick-task-title').value,'Unsaved synthetic task');assert.equal(saved.length,1);
   click('#sidebar-toggle');assert.equal(document.querySelector('#sidebar-toggle').getAttribute('aria-expanded'),'false');assert.ok(document.body.classList.contains('sidebar-collapsed'));click('#sidebar-toggle');assert.equal(document.querySelector('#sidebar-toggle').getAttribute('aria-expanded'),'true');
   assert.equal(localStorage.getItem('relay-planner-demo-v1'),null);assert.ok(!JSON.stringify({...localStorage}).includes('Synthetic private task'));
