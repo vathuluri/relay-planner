@@ -312,10 +312,10 @@ document.addEventListener('dragend',()=>{dragged=null;document.querySelectorAll(
 $('timezone').textContent=globalThis.relaySession?'Dates and times as entered · No automatic reminders':`${Intl.DateTimeFormat().resolvedOptions().timeZone} · Local time`;
 render();
 
-if(globalThis.relaySession&&document.querySelector('.account-controls')){
+if(globalThis.relaySession&&document.getElementById('settings-import-actions')){
  const button=document.createElement('button');button.className='button';button.textContent='Import Todoist';button.type='button';
  const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.hidden=true;
- document.querySelector('.account-controls').append(button,input);button.onclick=()=>input.click();
+ document.getElementById('settings-import-actions').append(button,input);button.onclick=()=>input.click();
  input.onchange=async()=>{const file=input.files[0];input.value='';if(!file||cloudSaving)return;
  button.disabled=true;try{if(file.size>15000000)throw Error('Export is too large.');
  const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));const preview=planTodoistImport(data,tasks);
