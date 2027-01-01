@@ -6,6 +6,8 @@ Employees plan work, record what they actually did, and submit weekly timesheets
 
 ## Current implementation
 
+Habits provides a weekly check-in grid, historical date navigation, daily/weekly/monthly cadence, dated notes and archive/restore. Its separate account-owned record is encrypted in the browser with the existing vault key and `habits` purpose binding. Task saves and older clients cannot erase it. Historical JSON import previews counts, preserves recorded dates/notes and false or unknown check-ins, deduplicates by source habit/date and keeps existing values on conflicts. No legacy API connection, personal habit definitions or history is bundled into the app.
+
 Navigation provides Tasks and Calendar. The former Needs review queue, counter and approval controls have been removed; existing activity remains in Calendar. Legacy review statuses display as Recorded without rewriting stored receipts or marking work completed.
 
 Account and security controls open from the sidebar. Settings → Import data keeps the one-time Todoist migration out of the task toolbar; the toolbar retains a compact encrypted-sync indicator and refresh action. These are navigation changes only.

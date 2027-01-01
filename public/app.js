@@ -1,3 +1,4 @@
+import {wireHabits} from './habits-ui.js';
 import {planTodoistImport} from './todoist-import.js';
 import {taskTimeLabel} from './activity-time.js';
 import {taskListRows} from './task-list.js';
@@ -122,7 +123,7 @@ function render(){
   $('planned-total').textContent=tasks.filter(t=>t.date).length;
   $('agent-total').textContent=tasks.filter(t=>t.owner!=='human').length;
   $('done-total').textContent=tasks.filter(t=>t.status==='done').length;
-  $('calendar-page').hidden=page!=='calendar';$('tasks-page').hidden=page!=='tasks';
+  $('habits-page').hidden=page!=='habits';document.querySelector('.summary').hidden=page==='habits';$('new-task').hidden=page==='habits';$('screenshot-import-open').hidden=page==='habits';$('calendar-page').hidden=page!=='calendar';$('tasks-page').hidden=page!=='tasks';
   $('heading').textContent=page==='calendar'?'Keep good work moving.':'Make room for what’s next.';
   $('subtitle').textContent=page==='calendar'?'One calendar for your team, your agents, and what comes next.':'Capture a thought. Make a plan. Choose who takes it forward.';
   $('page-label').textContent=page==='calendar'?'Calendar':'Tasks';
@@ -155,7 +156,7 @@ document.addEventListener('click',e=>{
   if(b.hasAttribute('data-add')){openTask(null,b.dataset.add);if(b.dataset.hour!==undefined){$('task-time').value=String(b.dataset.hour).padStart(2,'0')+':00';$('task-options').open=true;}return;}
   if(b.dataset.day){selected=b.dataset.day;cursor=parseDay(selected);view='day';render();return;}
   if(b.dataset.view){view=b.dataset.view;render();return;}
-  if(['tasks','calendar'].includes(b.dataset.page)){page=b.dataset.page;render();return;}
+  if(['tasks','calendar','habits'].includes(b.dataset.page)){page=b.dataset.page;render();if(page==='habits'){document.getElementById('page-label').textContent='Habits';document.dispatchEvent(new CustomEvent('relay:habits-open'));}return;}
 });
 $('new-task').onclick=()=>openTask(null,page==='tasks'?'':selected);$('add-idea').onclick=()=>openTask(null,'');
 $('todo-search').oninput=renderTaskList;
@@ -306,6 +307,7 @@ document.addEventListener('dragover',e=>{const target=e.target.closest('[data-dr
 document.addEventListener('dragleave',e=>e.target.closest('[data-drop]')?.classList.remove('drop-target'));
 document.addEventListener('drop',e=>{const target=e.target.closest('[data-drop]');if(target&&dragged){e.preventDefault();const id=dragged,date=target.dataset.drop;change('Task rescheduled',list=>reschedule(list,id,date).map(t=>t.id===id?event(t,`Rescheduled to ${date}`):t));}dragged=null;document.querySelectorAll('.drop-target').forEach(t=>t.classList.remove('drop-target'));});
 document.addEventListener('dragend',()=>{dragged=null;document.querySelectorAll('.drop-target').forEach(t=>t.classList.remove('drop-target'));});
+wireHabits();
 $('timezone').textContent=globalThis.relaySession?'Dates and times as entered · No automatic reminders':`${Intl.DateTimeFormat().resolvedOptions().timeZone} · Local time`;
 render();
 
