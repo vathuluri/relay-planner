@@ -20,7 +20,8 @@ export async function decodeScheduleState(data,privateKey){
  return decodeActivityFeed(data,saved,privateKey);
 }
 export async function decodeSchedule(data,privateKey){return (await decodeScheduleState(data,privateKey)).tasks;}
-export async function prepareVault(data,{forceUnlock=false}={}){
+export async function prepareVault(data,{forceUnlock=false,approvedPrivateKey=null}={}){
+ if(approvedPrivateKey){await decodeSchedule(data,approvedPrivateKey);await confirmMigration(data);$('account-form').hidden=true;document.querySelector('.account-actions').hidden=true;$('vault-gate').hidden=true;return {privateKey:approvedPrivateKey,keys:data.vault.keys};}
  const panel=$('vault-gate');$('account-form').hidden=true;document.querySelector('.account-actions').hidden=true;panel.hidden=false;
  const existing=!!data.vault;let generated=null,privateKey=null,committedVersion=null,passkey=data.vault?.passkey??null,registration=null,processing=false;const lock=value=>{processing=value;for(const id of ['vault-create-password','vault-passkey','vault-use-passkey','vault-generate','vault-import','vault-submit'])$(id).disabled=value;if(!existing)$('vault-submit').hidden=!generated;};$('account-message').textContent='';$('vault-submit').disabled=!existing;$('vault-backed-up').onchange=()=>{$('vault-submit').disabled=!generated||(!passkey&&!$('vault-backed-up').checked);};
  $('vault-title').textContent=existing?'Unlock your schedule':'Encrypt your schedule';

@@ -9,7 +9,7 @@ export function relaySignInQr(text,origin){
  }catch{return null;}
 }
 
-export function wireQrScanner({root=document,origin=location.origin,navigate=url=>location.assign(url),media=navigator.mediaDevices,
+export function wireQrScanner({root=document,origin=location.origin,navigate=url=>{location.assign(url);location.reload();},media=navigator.mediaDevices,
  loadDecoder=()=>import('./qr-decoder-jsqr-1.4.0.js').then(m=>m.default),makeCanvas=()=>document.createElement('canvas'),
  schedule=setTimeout,cancelSchedule=clearTimeout,secure=()=>globalThis.isSecureContext,events=globalThis}={}){
  const dialog=root.getElementById('qr-scanner-dialog'),video=root.getElementById('qr-scanner-video');

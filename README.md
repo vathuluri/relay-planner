@@ -8,7 +8,7 @@ Employees plan work, record what they actually did, and submit weekly timesheets
 
 **Scan QR** opens an on-device camera scanner in the web app. A locally served decoder reads only this Relay site's sign-in codes, then opens the existing approval flow. Camera frames are not saved or uploaded, and capture stops on close/backgrounding or after 90 seconds. See [scanner behavior and device-test limits](docs/qr-scanner.md).
 
-Phone sign-in adds a five-minute QR request approved explicitly from an existing signed-in phone. The computer receives an HttpOnly session for at most one hour, then uses the existing encrypted-vault unlock. Password login remains available; no phone login tokens or vault keys are transferred by QR sign-in. See [phone sign-in security and acceptance limits](docs/phone-sign-in.md).
+Phone sign-in adds a five-minute QR request approved explicitly from an existing signed-in, unlocked phone. One consent signs in and sends an end-to-end encrypted unlock response to that requesting computer using the existing device-approval mechanism. The computer confirms the account and receives an HttpOnly session for at most one hour. Password login remains available; phone login tokens are never copied and the server never receives plaintext vault secrets. Device approvals must already be enabled. See [phone sign-in security and acceptance limits](docs/phone-sign-in.md).
 
 The iPhone/Android implementation in [mobile/](mobile/README.md) uses native screens, native account access and a wire-compatible encrypted vault adapter. It has no WebView. Native signing, hardware security verification and device acceptance remain release gates; this is not yet a device-verified mobile release.
 

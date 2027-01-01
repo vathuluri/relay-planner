@@ -1,6 +1,12 @@
 # Phone QR sign-in
 
-Implemented alongside Netlify Identity password login. The QR browser uses a separate opaque session; it does not receive the phone's Identity access/refresh tokens. Existing accounts and vault formats are retained. QR account sign-in does not unlock the encrypted workspace: existing passkey/password/device approval still applies, and Remember this device remains opt-in.
+Implemented alongside Netlify Identity password login. The QR browser uses a separate opaque session; it does not receive the phone's Identity access/refresh tokens. Existing accounts and vault formats are retained. New QR requests combine account sign-in and encrypted device unlock in one explicit phone consent. Legacy sign-in-only requests and existing password/passkey/device unlock remain supported.
+
+## Combined encrypted unlock
+
+The initiating computer generates a non-exportable ephemeral ECDH private key in page memory and includes only its public pairing request when starting the QR request. The phone must have an existing Identity login and unlock its own vault before showing **Sign in and unlock computer**. Device approvals must already be enabled on that account; otherwise the flow stops with instructions to enable them using the existing login. The phone checks the account and current vault key again when approval is clicked, then uses the existing device-approval ECDH/HKDF/AES-GCM implementation to encrypt the unlock material for that exact request. The server binds that ciphertext and current vault key ID to the same single-use QR record and approving account. It never receives plaintext unlock material.
+
+The computer still explicitly confirms **Continue as…** to prevent silent wrong-account sign-in. Only the initiating HttpOnly browser proof can redeem the encrypted response, and only that page's ephemeral key can decrypt it. The client checks the complete pairing transcript, account and vault key and verifies the saved encrypted schedule before opening the workspace. It does not persist a new device key automatically. Refreshing or closing the requesting page loses the ephemeral key: use the existing unlock methods or start a new QR request. A consumed response is never replayed after an interrupted connection. Expiry, cancellation, rotation or account revocation fail closed. The encrypted response is removed from the QR record on consumption; abandoned ciphertext remains inaccessible after expiry until normal cleanup.
 
 ## Flow and limits
 

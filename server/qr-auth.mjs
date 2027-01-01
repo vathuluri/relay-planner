@@ -1,4 +1,6 @@
 import {randomBytes, randomInt, createHash,timingSafeEqual} from 'node:crypto';
+import {pairingRequest,pairingResponse} from '../public/pairing-format.js';
+export const QR_UNLOCK_KEY='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 export const REQUEST_TTL=5*60_000, SESSION_TTL=60*60_000;
 export const REQUEST_COOKIE='__Host-relay-qr-request', SESSION_COOKIE='__Host-relay-qr-session';
@@ -37,7 +39,7 @@ async function limitedBody(req){
  return JSON.parse(Buffer.concat(parts).toString('utf8'));
 }
 
-export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>Date.now(),clientIp=()=>null}){
+export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,getVaultKeyId=async()=>null,now=()=>Date.now(),clientIp=()=>null}){
  return async req=>{
   if(new URL(req.url).protocol!=='https:')return reply({error:'HTTPS required.'},400);
   if(!['GET','POST'].includes(req.method))return reply({error:'Method not allowed.'},405);
@@ -51,14 +53,18 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
      const row=(await read(store,'requests/'+id))?.data;
      if(!row||row.origin!==new URL(req.url).origin||row.expiresAt<=now()||row.status!=='pending')return reply({error:'Request unavailable or expired.'},410);
      // Public locator reveals only confirmation context, never an account or redemption proof.
-     return reply({code:row.code,expiresAt:row.expiresAt});
+     const native=row.unlock?await getNativeUser():null;
+     return reply({code:row.code,expiresAt:row.expiresAt,...(native?.id&&row.unlock?{unlock:row.unlock}:{})});
     }
     let user=await getNativeUser();if(!user)user=await qrSessionUser(req,{store,getLiveUser,now});
     return reply({user:user?{id:user.id,authMethod:user.authMethod??'identity',...(user.authMethod==='qr'?{expiresAt:user.expiresAt,remainingSeconds:Math.max(0,Math.floor((user.expiresAt-now())/1000))}:{})}:null});
    }
    let body;try{body=await limitedBody(req);}catch{return reply({error:'Invalid request.'},400);}
-   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['action','id','code'].includes(k)))return reply({error:'Invalid request.'},400);
+   const allowed=body?.action==='start'?['action','id','unlock']:body?.action==='approve'?['action','id','code','unlock']:['action','id','code'];
+   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))return reply({error:'Invalid request.'},400);
    if(body.action==='start'){
+    let unlock;
+    if(body.unlock){try{unlock=pairingRequest(body.unlock);if(unlock.keyId!==QR_UNLOCK_KEY||unlock.expiresAt<=now()||unlock.expiresAt>now()+REQUEST_TTL+30000)throw Error();}catch{return reply({error:'Invalid unlock request.'},400);}}
     if(await getNativeUser()||await qrSessionUser(req,{store,getLiveUser,now}))return reply({error:'Sign out of this browser before requesting another account.'},409);
     // Rate key comes from the platform's connection IP, never a caller-supplied header.
     const ip=clientIp(req);if(typeof ip!=='string'||!ip)return reply({error:'Phone sign-in unavailable.'},503);
@@ -75,8 +81,8 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
      const old=await read(store,'requests/'+body.id);
      if(old&&matchesProof(previous,old.data?.proof)&&old.data.status==='pending')await store.setJSON('requests/'+body.id,{...old.data,status:'cancelled'},{onlyIfMatch:old.etag});
     }
-    const id=token(),proof=token(),expiresAt=now()+REQUEST_TTL,code=String(randomInt(1_000_000)).padStart(6,'0');
-    const written=await store.setJSON('requests/'+id,{origin:new URL(req.url).origin,proof:hash(proof),expiresAt,code,status:'pending'},{onlyIfNew:true});
+    const id=token(),proof=token(),expiresAt=Math.min(now()+REQUEST_TTL,unlock?.expiresAt??Infinity),code=String(randomInt(1_000_000)).padStart(6,'0');
+    const written=await store.setJSON('requests/'+id,{origin:new URL(req.url).origin,proof:hash(proof),expiresAt,code,status:'pending',...(unlock?{unlock}:{})},{onlyIfNew:true});
     if(!written.modified)return reply({error:'Try again.'},409);
     return reply({id,code,expiresAt,url:new URL('/#phone-sign-in='+id,req.url).href},200,[cookie(REQUEST_COOKIE,proof,REQUEST_TTL/1000)]);
    }
@@ -103,7 +109,15 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
     const live=await getLiveUser(user.id);
     if(!nativeAccount(live)||live.id!==user.id||typeof live.email!=='string'||!live.email||live.email.length>320)return reply({error:'Account unavailable.'},403);
     const next={...row,status:body.action==='approve'?'approved':'rejected'};
-    if(body.action==='approve'){next.account={id:live.id,updatedAt:live.updatedAt,confirmedAt:live.confirmedAt};next.epoch=await epoch(store,live.id);}
+    if(body.action==='approve'){
+     if(row.unlock){
+      const keyId=await getVaultKeyId(live.id);let response;
+      try{if(!keyId||body.unlock?.keyId!==keyId)throw Error();response=pairingResponse(body.unlock.response);}catch{return reply({error:'Unlock approval does not match the current vault.'},409);}
+      next.unlock={...row.unlock,keyId};next.unlockResponse=response;
+     }else if(body.unlock)return reply({error:'Unexpected unlock approval.'},400);
+     next.account={id:live.id,updatedAt:live.updatedAt,confirmedAt:live.confirmedAt};next.epoch=await epoch(store,live.id);
+    }
+    if(row.expiresAt<=now())return reply({error:'Request expired. Start again.'},410);
     const changed=await store.setJSON(key,next,{onlyIfMatch:saved.etag});
     return changed.modified?reply({ok:true}):reply({error:'Request changed. Start again.'},409);
    }
@@ -118,18 +132,21 @@ export function createQrAuthHandler({getNativeUser,getLiveUser,getStore,now=()=>
    if(row.status==='pending')return body.action==='poll'?reply({status:'pending'}):reply({error:'Approval required.'},409);
    if(row.status!=='approved')return reply({error:'Request was cancelled, rejected or already used.'},410);
    const live=await getLiveUser(row.account.id);
-   if(!nativeAccount(live)||live.updatedAt!==row.account.updatedAt||row.epoch!==await epoch(store,live.id))return reply({error:'Account changed. Start again.'},409);
+   if(!nativeAccount(live)||live.id!==row.account.id||live.updatedAt!==row.account.updatedAt||row.epoch!==await epoch(store,live.id))return reply({error:'Account changed. Start again.'},409);
+   if(row.unlock&&await getVaultKeyId(live.id)!==row.unlock.keyId)return reply({error:'Encryption key changed. Start again.'},409);
    if(body.action==='poll')return reply({status:'approved',account:{label:live.email??'Your Relay account'}});
    // The requesting browser must also explicitly confirm the approving account.
    // A copied public QR must not silently log a victim into somebody else's account.
    if(body.code!==row.code)return reply({error:'Confirmation required.'},400);
-   const consumed=await store.setJSON(key,{...row,status:'consumed'},{onlyIfMatch:saved.etag});
+   if(row.expiresAt<=now())return reply({error:'Request expired. Start again.'},410);
+   const spent={...row,status:'consumed'};delete spent.unlockResponse;
+   const consumed=await store.setJSON(key,spent,{onlyIfMatch:saved.etag});
    if(!consumed.modified)return reply({error:'Request already used.'},409);
    const secret=token(),expiresAt=now()+SESSION_TTL;
    // Consume first. A failed write/response requires starting again, never replaying a grant.
    const created=await store.setJSON('sessions/'+hash(secret),{origin:row.origin,account:row.account,epoch:row.epoch,expiresAt},{onlyIfNew:true});
    if(!created.modified)throw Error();
-   return reply({status:'signed-in',expiresAt},200,[cookie(SESSION_COOKIE,secret,SESSION_TTL/1000),cookie(REQUEST_COOKIE,'',0)]);
+   return reply({status:'signed-in',expiresAt,...(row.unlock?{unlock:{accountId:live.id,request:row.unlock,response:row.unlockResponse}}:{})},200,[cookie(SESSION_COOKIE,secret,SESSION_TTL/1000),cookie(REQUEST_COOKIE,'',0)]);
   }catch{return reply({error:'Phone sign-in unavailable. Try again or use your password.'},503);}
  };
 }
